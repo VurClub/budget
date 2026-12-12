@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="התקציב שלי">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <title>התקציב שלי</title>
 <style>
 :root{color-scheme:light dark;--bg:#eef3f2;--card:#fff;--ink:#14302e;--mute:#5d7471;--main:#0f6b63;--warn:#b25e00}
@@ -57,11 +58,34 @@ body:not(.locked)>#lock{display:none}
 body.user .private{display:none!important}
 #lock form{display:grid;gap:10px;margin-top:15vh;background:var(--card);padding:20px;border-radius:18px;text-align:center}
 .tip{border-top:1px solid #8883;padding:10px 0}
+body,input,select,button{font-family:Rubik,system-ui,sans-serif}
+header{border-radius:28px;padding:20px 16px}
+#bal{font-size:3rem;font-weight:800;direction:ltr}
+#sum span:not(:empty){background:#ffffff24;border-radius:14px;padding:8px 10px;font-size:.85rem;text-align:center}
+#tabs button{border-radius:16px;background:none}
+#tabs button.on{background:linear-gradient(135deg,#0f6b63,#2b4c9b)}
+#save,#ssave,#lbtn{background:linear-gradient(135deg,#0f6b63,#2b4c9b);color:#fff;border:0;font-weight:600}
+.ico{flex:none!important;width:44px;height:44px;border-radius:14px;background:#4c6fdb22;display:grid;place-items:center;font-size:1.4rem}
+.bar{height:6px;border-radius:6px;background:#8883;margin:6px 0 2px;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#0f9d8a,#4c6fdb)}
+#lock{position:fixed;inset:0;overflow:auto;padding:env(safe-area-inset-top) 20px 20px;background:linear-gradient(160deg,#0f6b63,#2b4c9b 60%,#5b3f99)}
+#lock form{max-width:380px;margin:9vh auto;border-radius:28px;padding:28px 20px;gap:14px;box-shadow:0 20px 50px #0006}
+.logo{font-size:4rem;line-height:1}
+#lock h2{margin:0}
+#accounts{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+#accounts button{min-width:100px;border-radius:18px;padding:12px;border:2px solid transparent;font-size:2rem}
+#accounts button span{display:block;font-size:.95rem}
+#accounts button.on{border-color:#0f9d8a;background:#0f9d8a22}
+#pin{text-align:center;font-size:1.6rem;letter-spacing:.4em;direction:ltr}
+#pin::placeholder{font-size:1rem;letter-spacing:0}
+#lbtn{padding:14px}
 </style>
 </head>
 <body class="locked">
 <div id="lock"><form id="login">
-  <h2>🔐 כניסה</h2>
+  <div class="logo">💰</div>
+  <h2>התקציב שלנו</h2>
+  <div id="accounts"></div>
   <input id="email" type="email" placeholder="אימייל" autocomplete="username" required>
   <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="סיסמה (6 ספרות)" autocomplete="off" required>
   <button id="lbtn" disabled>מתחבר…</button>
@@ -257,7 +281,12 @@ function dash(items){
   $('feed').innerHTML=[...items].reverse().map(i=>{
     const v=amt(i,month);
     const date=i.at&&i.type=='once'?' · '+new Date(i.at).toLocaleDateString('he-IL'):'';
-    return `<div class="row"><div>${esc(i.name)}<small>${ICON[i.cat]} ${i.cat} · ${esc(i.who)}${date}</small></div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
+    let plan='';
+    if(i.type=='plan'){
+      const k=num(month)-num(i.start)+1, left=i.n-k;
+      plan=`<div class="bar"><i style="width:${k/i.n*100}%"></i></div><small>💳 תשלום ${k} מתוך ${i.n} · ${left?`נשארו ${left} (${nis(i.amount*left/i.n)})`:'תשלום אחרון 🎉'}</small>`;
+    }
+    return `<div class="row"><span class="ico">${ICON[i.cat]}</span><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
   }).join('')||'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>';
   const first=Math.min(num(month),...db.items.map(i=>num(i.start)));
   const months=[];
@@ -319,8 +348,31 @@ function lock(){
   unsub.forEach(u=>u());unsub=[];
   db={items:[],savings:[]};synced={items:{},savings:{}};ready={};
   document.body.className='locked';$('pin').value='';
-  $('email').value=localStorage.getItem('budget-email')||'';
+  showAccounts();
   if(auth) A.signOut(auth);
+}
+function accounts(){
+  try{
+    const a=JSON.parse(localStorage.getItem('budget-accounts'))||[];
+    const last=localStorage.getItem('budget-email');
+    return last&&!a.includes(last)?[...a,last]:a;
+  }catch{return []}
+}
+function pick(email){
+  $('email').value=email;
+  $('email').hidden=!!email;
+  document.querySelectorAll('#accounts button').forEach(b=>b.classList.toggle('on',b.dataset.e==email));
+}
+async function showAccounts(){
+  const list=accounts();
+  const cards=await Promise.all(list.map(async e=>{
+    const me=await hash(e)==ADMIN;
+    return `<button type="button" data-e="${esc(e)}">${me?'👨':'👩'}<span>${me?'מתן':'ספיר'}</span></button>`;
+  }));
+  $('accounts').innerHTML=cards.length?cards.join('')+'<button type="button" data-e="">➕<span>אחר</span></button>':'';
+  $('accounts').querySelectorAll('button').forEach(b=>b.onclick=()=>{pick(b.dataset.e);(b.dataset.e?$('pin'):$('email')).focus()});
+  const last=localStorage.getItem('budget-email');
+  pick(list.includes(last)?last:list[0]||'');
 }
 async function boot(){
   const url='https://www.gstatic.com/firebasejs/12.19.0/firebase-';
@@ -338,6 +390,7 @@ $('login').onsubmit=async e=>{
   const email=$('email').value.trim().toLowerCase();
   try{await A.signInWithEmailAndPassword(auth,email,$('pin').value)}
   catch(err){$('pin').value='';return alert(err.code=='auth/too-many-requests'?'יותר מדי ניסיונות, נסה מאוחר יותר':'הכניסה נכשלה: '+err.code)}
+  localStorage.setItem('budget-accounts',JSON.stringify([...new Set([...accounts(),email])]));
   localStorage.setItem('budget-email',email);
   document.body.className=await hash(email)==ADMIN?'':'user';
   resetF();resetS();listen();render();show('home');
