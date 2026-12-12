@@ -27,6 +27,15 @@ input.need{border:2px solid var(--warn)}
 #add h3{margin:0}
 #add h3,#add .wide{grid-column:1/-1}
 #save{background:var(--main);color:#fff}
+#tabs{display:flex;gap:8px;margin-bottom:8px}
+#tabs button{flex:1}
+#tabs button.on{background:var(--main);color:#fff}
+#filter{width:100%}
+.box{background:var(--card);border-radius:14px;padding:4px 12px 12px;margin:10px 0}
+#feed{max-height:50vh;overflow-y:auto}
+.plus{color:#16834a}.minus{color:#c93535}
+.amt{direction:ltr;font-weight:700}
+.month{width:100%;text-align:start;margin-top:8px}
 [hidden]{display:none!important}
 </style>
 </head>
@@ -36,7 +45,18 @@ input.need{border:2px solid var(--warn)}
   <div id="bal"></div>
   <div class="sum" id="sum"></div>
 </header>
+<div id="tabs">
+  <button data-v="home" onclick="show('home')">ראשי</button>
+  <button data-v="manage" onclick="show('manage')">הוספה ועדכון</button>
+  <button data-v="history" onclick="show('history')">היסטוריה</button>
+</div>
 <select id="filter" onchange="render()"></select>
+<section id="home">
+  <div class="box"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
+  <div class="box"><div id="feed"></div></div>
+</section>
+<section id="history" hidden></section>
+<section id="manage" hidden>
 <div id="list"></div>
 <form id="add">
   <h3>הוספה</h3>
@@ -55,6 +75,7 @@ input.need{border:2px solid var(--warn)}
   <p><button onclick="backup()">שמור גיבוי</button></p>
   <label>שחזור מקובץ: <input type="file" accept=".json" onchange="restore(this)"></label>
 </details>
+</section>
 <script>
 const CATS=['דלק','רכב וביטוח','ביטוחים אחרים','חסכונות','הוצאות קבועות','הוצאות משתנות','תשלומים בחלוקה','הלוואה','ביגוד','אחר','הכנסות'];
 const WHO=['משותף','מתן','ספיר','מיכאל'];
@@ -134,6 +155,39 @@ function render(){
     const a=items.filter(i=>i.cat==c);
     return a.length?`<details data-c="${c}" ${open.has(c)||a.some(i=>amt(i,month)===null)?'open':''}><summary>${c}: ${nis(total(a))}</summary>${a.map(row).join('')}</details>`:'';
   }).join('');
+  dash(items);
+}
+function totals(m){
+  const f=$('filter').value;
+  let inc=0,exp=0;
+  for(const i of db.items){
+    if(f!='כולם'&&i.who!=f) continue;
+    const v=amt(i,m)||0;
+    i.kind=='inc'?inc+=v:exp+=v;
+  }
+  return {inc,exp,bal:inc-exp};
+}
+const signed=(v,plus)=>`<span class="amt ${plus?'plus':'minus'}">${plus?'+':'−'}${nis(Math.abs(v))}</span>`;
+function dash(items){
+  $('feed').innerHTML=[...items].reverse().map(i=>{
+    const v=amt(i,month);
+    const date=i.at&&i.type=='once'?' · '+new Date(i.at).toLocaleDateString('he-IL'):'';
+    return `<div class="row"><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small></div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
+  }).join('')||'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>';
+  const first=Math.min(num(month),...db.items.map(i=>num(i.start)));
+  const months=[];
+  for(let k=num(month);k>=first;k--) months.push(str(k));
+  const sum=months.reduce((s,m)=>s+totals(m).bal,0);
+  $('total').innerHTML=signed(sum,sum>=0);
+  $('history').innerHTML=months.map(m=>{
+    const t=totals(m);
+    return `<button class="month" onclick="month='${m}';render();show('home')"><b>${new Date(m+'-01').toLocaleDateString('he-IL',{month:'long',year:'numeric'})}</b><span class="row"><span class="plus">הכנסות ${nis(t.inc)}</span><span class="minus">הוצאות ${nis(t.exp)}</span>${signed(t.bal,t.bal>=0)}</span></button>`;
+  }).join('');
+}
+function show(v){
+  for(const s of ['home','manage','history']) $(s).hidden=s!=v;
+  document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));
+  scrollTo(0,0);
 }
 function move(d){month=str(num(month)+d);render()}
 function setVal(id,v){
@@ -158,13 +212,14 @@ $('add').onsubmit=e=>{
   e.preventDefault();
   const type=$('type').value, amount=+$('amount').value;
   db.items.push({id:'i'+Date.now(),name:$('name').value,kind:$('kind').value,type,cat:$('cat').value,who:$('who').value,
-    start:month,amount,n:+$('n').value||1,vals:type=='var'&&$('amount').value?{[month]:amount}:{}});
+    at:Date.now(),start:month,amount,n:+$('n').value||1,vals:type=='var'&&$('amount').value?{[month]:amount}:{}});
   save();render();
   $('name').value=$('amount').value=$('n').value='';
 };
 navigator.serviceWorker?.register('sw.js');
 navigator.storage?.persist?.();
 load();
+show('home');
 </script>
 </body>
 </html>
