@@ -219,6 +219,12 @@ header::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-
 #lock{background:linear-gradient(160deg,#04110ecc,#0b3a2ccc);--ink:#eafff6;--mute:#9cc2b5;--card:#ffffff14;color:#eafff6}
 .logo{background:linear-gradient(135deg,#f7d97f,#c4922b);animation:float 3s ease-in-out infinite}
 @keyframes float{50%{transform:translateY(-8px)}}
+#swrap{position:relative;overflow:hidden;border-radius:28px;background:linear-gradient(150deg,#06281e,#03100d);box-shadow:0 18px 40px #00463055,inset 0 0 0 1px #f0c96a55;margin:10px 0}
+#stock{position:absolute;inset:0;width:100%;height:100%;opacity:.55}
+#stotal{position:relative;color:#eafff6;padding:44px 8px 18px;text-shadow:0 2px 8px #000}
+#stotal .row:first-child{grid-column:1/-1;font-size:1rem;margin-bottom:14px}
+#stotal .row:first-child b{display:block;font-size:2.6rem;color:#f7d77e}
+#stotal{grid-template-columns:1fr 1fr}
 </style>
 </head>
 <body class="locked">
@@ -273,7 +279,8 @@ header::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-
   <div hidden><div id="coach"></div><div id="tips"></div></div>
 </section>
 <section id="savings" hidden>
-  <div class="box" id="stotal"></div>
+  <div id="swrap"><canvas id="stock"></canvas><div id="stotal"></div></div>
+  <div class="box" id="free"></div>
   <div id="slist"></div>
   <details><summary>🏆 יעדי חיסכון</summary><div id="goals"></div></details>
   <details id="sbox"><summary>🐷 הוספה / עדכון חיסכון</summary>
@@ -843,6 +850,8 @@ function calc(s,m){
   return {k,r,prev,y,pct:y!=null&&prev?y/prev*100:null,liquid};
 }
 function renderSavings(){
+  const t=totals(month);
+  $('free').innerHTML=`<div class="row"><div>💸 פנוי החודש<small>הכנסות פחות כל ההוצאות וההפקדות</small></div><b class="amt ${t.bal>=0?'plus':'minus'}" style="font-size:1.5rem">${nis(t.bal)}</b></div>`;
   const f=$('filter').value;
   let total=0,liquid=0;
   $('slist').innerHTML=(db.savings||[]).filter(s=>f=='כולם'||s.who==f).map(s=>{
@@ -891,6 +900,45 @@ render();
 show('home');
 lock();
 boot();
+// גרף נרות חי מאחורי סה״כ החסכונות
+(()=>{
+  const c=$('stock'), g=c.getContext('2d'), still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+  let v=.5, bars=[], last=0, shift=0;
+  const next=()=>{const o=v;v=Math.max(.12,Math.min(.88,v+(Math.random()-.47)*.18));return [o,v]};
+  for(let i=0;i<30;i++) bars.push(next());
+  function draw(){
+    const w=c.clientWidth,h=c.clientHeight;
+    if(!w) return;
+    if(c.width!=w*2){c.width=w*2;c.height=h*2}
+    g.setTransform(2,0,0,2,0,0);g.clearRect(0,0,w,h);
+    const step=w/28, y=n=>h-n*h;
+    shift+=.6;
+    if(shift>=step){shift=0;bars.shift();bars.push(next())}
+    bars.forEach(([o,n],i)=>{
+      const x=i*step-shift;
+      g.fillStyle=g.strokeStyle=n>=o?'#19d39a':'#ff6b6b';
+      g.fillRect(x+2,y(Math.max(o,n)),step-4,Math.max(2,Math.abs(n-o)*h));
+      g.beginPath();g.moveTo(x+step/2,y(Math.max(o,n))-6);g.lineTo(x+step/2,y(Math.min(o,n))+6);g.stroke();
+    });
+    g.beginPath();bars.forEach(([,n],i)=>g.lineTo(i*step-shift+step/2,y(n)));
+    g.strokeStyle='#f7d77e';g.lineWidth=2;g.stroke();
+  }
+  const loop=t=>{if(t-last>50){last=t;draw()}if(!still) requestAnimationFrame(loop)};
+  requestAnimationFrame(loop);
+  if(still) $('tabs').addEventListener('click',draw);
+})();
+// מטר מטבעות אחרי שמירה
+function burst(){
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  for(let i=0;i<24;i++){
+    const s=document.createElement('span');
+    s.textContent=['🪙','💰','✨'][i%3];
+    s.style.cssText='position:fixed;left:50%;top:65%;font-size:24px;z-index:10;pointer-events:none';
+    document.body.append(s);
+    s.animate([{transform:'translate(0,0)',opacity:1},{transform:`translate(${(Math.random()-.5)*360}px,${-120-Math.random()*320}px) rotate(${Math.random()*720}deg)`,opacity:0}],{duration:900+Math.random()*600,easing:'cubic-bezier(.2,.7,.4,1)'}).onfinish=()=>s.remove();
+  }
+}
+for(const id of ['add','sform','gform']) $(id).addEventListener('submit',burst);
 // רקע חי: גלי שוק ומטבעות זהב
 (()=>{
   const c=$('fx'), g=c.getContext('2d'), still=matchMedia('(prefers-reduced-motion:reduce)').matches;
