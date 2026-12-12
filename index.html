@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="התקציב שלי">
+<link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&family=Frank+Ruhl+Libre:wght@500;700&display=swap" rel="stylesheet">
 <title>התקציב שלי</title>
 <style>
 :root{color-scheme:light dark;--bg:#eef3f2;--card:#fff;--ink:#14302e;--mute:#5d7471;--main:#0f6b63;--warn:#b25e00}
@@ -179,6 +180,31 @@ header nav button{background:#ffffff14;color:#fff;width:38px;height:38px;padding
 #tabs [data-v=home]{order:1}#tabs [data-v=stats]{order:2}#tabs [data-v=manage]{order:3}#tabs [data-v=savings]{order:4}#tabs [data-v=history]{order:5}
 #tabs [data-v=manage] svg{width:54px;height:54px;padding:13px;margin-top:-26px;border-radius:50%;color:#fff;background:var(--main);box-shadow:0 8px 20px #5b54e866}
 #save,#ssave{background:var(--main)}
+
+:root,:root[data-theme=light]{--bg:#f4ede3;--card:#fffaf3;--ink:#322823;--mute:#8d7d70;--main:#b25b3d}
+:root[data-theme=dark]{--bg:#1b1613;--card:#27201c;--ink:#f3e9dc;--mute:#a89788;--main:#e08d6b}
+body,input,select,button{font-family:Assistant,system-ui,sans-serif}
+body{background:radial-gradient(90% 40% at 100% 0,#d9a05b2e,transparent),radial-gradient(80% 40% at 0 60%,#7d8c6c24,transparent),var(--bg);background-attachment:fixed}
+#bal,#title,h2,h3,h4,summary,.mini b,#stotal b{font-family:'Frank Ruhl Libre',serif}
+header{background:radial-gradient(90% 90% at 0 100%,#7d8c6c66,transparent),linear-gradient(155deg,#b8694a,#6e4235 55%,#352a25);border-radius:44px 44px 24px 24px;box-shadow:0 18px 36px #6e423533}
+#used i{background:linear-gradient(90deg,#c9d6a8,#f0c48a)}
+#sum span:first-child{color:#d5e6b8}#sum span:last-child{color:#ffc4ae}
+.box,details,#add,#sform,.month,.note,#ticker{border:1px solid #b2876433;box-shadow:0 6px 20px #6e42350d}
+input,select,button{background:#a5806622}
+.plus{color:#6f8f55}
+#tabs [data-v=manage] svg{background:var(--main);box-shadow:0 8px 20px #b25b3d55}
+#save,#ssave,#tabs button.on{color:var(--main)}#save,#ssave{color:#fff}
+.bar i{background:#7d8c6c}
+#lock{background:radial-gradient(90% 50% at 100% 0,#d9a05b40,transparent),radial-gradient(90% 50% at 0 100%,#7d8c6c40,transparent),var(--bg)}
+#stotal{display:grid;grid-template-columns:1.4fr 1fr 1fr;text-align:center;padding:12px 6px}
+#stotal .row{display:block;border:0;margin:0;padding:0;font-size:.85rem}
+#stotal b{font-size:1.15rem}
+#slist{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.sv{margin:0;min-width:0;padding:2px 12px 12px;border-radius:28px 28px 18px 18px;cursor:pointer}
+.sv p{margin:10px 0 4px}
+.mini{display:grid;justify-items:start}.mini b{font-size:1.35rem}
+.sv:not(.open)>.row,.sv:not(.open)>.acts,.sv:not(.open)>small,.sv:not(.open)>p small,.sv:not(.open)>p+div~p{display:none}
+.sv.open{grid-column:1/-1}.sv.open .mini{display:none}
 </style>
 </head>
 <body class="locked">
@@ -234,7 +260,7 @@ header nav button{background:#ffffff14;color:#fff;width:38px;height:38px;padding
 <section id="savings" hidden>
   <div class="box" id="stotal"></div>
   <div id="slist"></div>
-  <details open><summary>🏆 יעדי חיסכון</summary><div id="goals"></div></details>
+  <details><summary>🏆 יעדי חיסכון</summary><div id="goals"></div></details>
   <details id="sbox"><summary>🐷 הוספה / עדכון חיסכון</summary>
   <form id="sform">
     <h3 id="stitle">➕ חיסכון חדש</h3>
@@ -467,7 +493,7 @@ function dash(items){
   }).join('');
 }
 function pie(id,groups){
-  const colors=['#0f9d8a','#4c6fdb','#f2a33a','#e0567a','#8e5bd0','#3fb6e8','#7cb342','#ef6c45','#c9a227','#5c7c8a','#d45fc4','#2e7d5b','#9c6b4e','#6d79e8','#b0b84a'];
+  const colors=['#c0694a','#7d8c6c','#d9a05b','#8a6a8f','#5f8a8b','#b5838d','#a3704c','#98a886','#e0b07c','#6d6875','#cb8f70','#4f6d5a','#d4a5a5','#8c7a6b','#b8a04f'];
   const d=groups.map(([name,a])=>[name,typeof a=='number'?a:a.reduce((s,i)=>s+(amt(i,month)||0),0)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
   const sum=d.reduce((s,x)=>s+x[1],0);
   let at=0;
@@ -811,7 +837,7 @@ function renderSavings(){
       <div class="row"><div>יתרה ${c.k==month?'חדשה':'אחרונה ('+c.k+')'}</div><b>${nis(c.r.bal)}</b></div>
       <div class="row"><div>📈 תשואה</div>${c.y==null?'—':signed(c.y,c.y>=0)}<span class="amt">${c.pct==null?'':c.pct.toFixed(2)+'%'}</span></div>
       <small>נזיל: ${nis(c.liquid)}</small>`:'<p>אין יתרה עד החודש הזה</p>';
-    return `<div class="box"><p><b>🐷 ${s.p?'🕶️ ':''}${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
+    return `<div class="box sv" onclick="if(!event.target.closest('button'))this.classList.toggle('open')"><p><b> ${s.p?'🕶️ ':''}${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p><div class="mini"><b>${c?nis(c.r.bal):'—'}</b>${c&&c.pct!=null?`<span class="amt ${c.y>=0?'plus':'minus'}">${c.y>=0?'▲':'▼'} ${Math.abs(c.pct).toFixed(1)}%</span>`:''}</div>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
   }).join('');
   $('stotal').innerHTML=`<div class="row"><div>🐷 סה״כ חסכונות</div><b>${nis(total)}</b></div><div class="row"><div>🔓 נזיל</div>${nis(liquid)}</div><div class="row"><div>🔒 לא נזיל</div>${nis(total-liquid)}</div>`;
   
