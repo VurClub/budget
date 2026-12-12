@@ -148,6 +148,7 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
 #grid .box:not(.open) .pie{width:120px;height:120px}
 #grid .box:not(.open) .pie div{width:80px;height:80px;font-size:.8rem}
 #grid .open{grid-column:1/-1}
+body.nop .chk{display:none!important}
 </style>
 </head>
 <body class="locked">
@@ -163,7 +164,7 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
   <button id="lbtn" type="button" disabled>מתחבר…</button>
 </form></div>
 <div id="ticker"><span></span></div>
-<div id="top"><small id="sync"></small><button onclick="lock()" aria-label="יציאה">🔒</button></div>
+<div id="top"><small id="sync"></small><button id="eye" class="private" style="width:auto;padding:0 14px;margin-inline-start:auto;margin-inline-end:8px" onclick="togglePrivate()"></button><button onclick="lock()" aria-label="יציאה">🔒</button></div>
 <header>
   <nav><button onclick="move(-1)">▶ הקודם</button><b id="title"></b><button onclick="move(1)">הבא ◀</button></nav>
   <div id="bal"></div>
@@ -214,7 +215,8 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
     <label>יתרה חדשה<input id="sbal" type="number" step="0.01" min="0" inputmode="decimal" required></label>
     <label>הפקדות מאז העדכון<input id="sdep" type="number" step="0.01" inputmode="decimal"></label>
     <label>תשואה ₪ (ריק = חישוב)<input id="sy" type="number" step="0.01" inputmode="text"></label>
-    <button class="wide" id="ssave">💾 שמור לחודש המוצג</button>
+    <label class="wide private chk"><input type="checkbox" id="spriv" style="width:auto"> 🕶️ פרטי, רק אני רואה</label>
+  <button class="wide" id="ssave">💾 שמור לחודש המוצג</button>
     <button type="button" class="wide" onclick="resetS()">ניקוי / ביטול</button>
   </form>
   </details>
@@ -234,6 +236,7 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
   <input id="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="סכום">
   <input id="n" type="number" min="1" placeholder="מספר תשלומים" hidden>
   <input id="day" class="wide" type="number" min="1" max="31" inputmode="numeric" placeholder="יום חיוב בחודש (לא חובה)">
+  <label class="wide private chk"><input type="checkbox" id="priv" style="width:auto"> 🕶️ פרטי, רק אני רואה</label>
   <button id="save" class="wide">💾 שמור בחודש המוצג</button>
   <button type="button" class="wide" id="cancel" onclick="resetF()" hidden>ביטול עריכה</button>
 </form>
@@ -273,34 +276,54 @@ $('who').innerHTML=opts(WHO);
 $('filter').innerHTML=opts(['כולם',...WHO]);
 
 const KEY='budget-v1';
-const COLS=['items','savings'];
-let fs, F, A, auth, synced={items:{},savings:{}}, ready={}, unsub=[];
+const BASES=['items','savings'];
+let fs, F, A, auth, synced={}, ready={}, unsub=[];
+let admin=false, showP=localStorage.getItem('budget-showp')!='0';
 const clean=o=>JSON.parse(JSON.stringify(o));
-// כותב לענן רק רשומות שהשתנו, כך ששני טלפונים לא דורסים זה את זה
+// הנתונים הפרטיים יושבים באוספים נפרדים שרק המנהל יכול לקרוא
+const cols=()=>admin?[...BASES,...BASES.map(b=>'private_'+b)]:BASES;
+// כותב לענן רק מה שהשתנה. כשהפרטיים מוסתרים, לא נוגעים בהם בכלל
 function save(){
-  for(const c of COLS){
-    const ids=new Set();
-    for(const x of db[c]||[]){
+  for(const c of cols()){
+    const priv=c.startsWith('private_'), base=c.replace('private_','');
+    if(priv&&!showP) continue;
+    const old=synced[c]??={}, ids=new Set();
+    for(const x of db[base]||[]){
+      if(!!x.p!=priv) continue;
       ids.add(x.id);
       const s=JSON.stringify(clean(x));
-      if(synced[c][x.id]!==s){synced[c][x.id]=s;F.setDoc(F.doc(fs,c,x.id),JSON.parse(s)).catch(fail)}
+      if(old[x.id]!==s){old[x.id]=s;F.setDoc(F.doc(fs,c,x.id),JSON.parse(s)).catch(fail)}
     }
-    for(const id in synced[c]) if(!ids.has(id)){delete synced[c][id];F.deleteDoc(F.doc(fs,c,id)).catch(fail)}
+    for(const id in old) if(!ids.has(id)){delete old[id];F.deleteDoc(F.doc(fs,c,id)).catch(fail)}
   }
 }
 function fail(e){alert(e.code=='permission-denied'?'אין הרשאה. בדוק את חוקי האבטחה ב-Firestore.':'שגיאת סנכרון: '+e.code)}
+function rebuild(){
+  for(const b of BASES){
+    const docs=[synced[b],showP&&admin?synced['private_'+b]:null].flatMap(o=>Object.values(o||{}));
+    db[b]=docs.map(s=>JSON.parse(s)).sort((x,y)=>(x.at||0)-(y.at||0)||x.id.localeCompare(y.id));
+  }
+}
 function listen(){
-  unsub=COLS.map(c=>F.onSnapshot(F.collection(fs,c),{includeMetadataChanges:true},snap=>{
+  unsub=cols().map(c=>F.onSnapshot(F.collection(fs,c),{includeMetadataChanges:true},snap=>{
     const other=ready[c]&&snap.docChanges().find(d=>d.type!='removed'&&!d.doc.metadata.hasPendingWrites);
-    if(other) toast('📲',(other.type=='added'?'נוסף: ':'עודכן: ')+esc(other.doc.data().name));
+    if(other&&(showP||!c.startsWith('private_'))) toast('📲',(other.type=='added'?'נוסף: ':'עודכן: ')+esc(other.doc.data().name));
     synced[c]={};
     snap.forEach(d=>synced[c][d.id]=JSON.stringify(d.data()));
-    db[c]=Object.values(synced[c]).map(s=>JSON.parse(s)).sort((a,b)=>(a.at||0)-(b.at||0)||a.id.localeCompare(b.id));
+    rebuild();
     if(!snap.metadata.fromCache) ready[c]=true;
     $('sync').textContent=snap.metadata.hasPendingWrites?'⏳ מסנכרן…':snap.metadata.fromCache?'📴 אין חיבור':'☁️ מסונכרן';
     $('migrate').hidden=!(ready.items&&!db.items.length&&localData());
     render();
   },fail));
+}
+function eye(){
+  document.body.classList.toggle('nop',!showP);
+  $('eye').textContent=showP?'👁️ כולל פרטי':'🙈 בלי פרטי';
+}
+function togglePrivate(){
+  showP=!showP;localStorage.setItem('budget-showp',showP?'1':'0');
+  resetF();resetS();eye();rebuild();render();
 }
 function localData(){try{return JSON.parse(localStorage.getItem('budget-v1'))}catch{return null}}
 function migrate(){
@@ -320,7 +343,8 @@ async function restore(input){
     const d=JSON.parse(await file.text());
     if(!Array.isArray(d.items)) throw 0;
     if(!confirm('להחליף את כל הנתונים בגיבוי?')) return;
-    db={items:d.items,savings:d.savings||[]};save();render();
+    const keep=(n,b)=>n.some(x=>x.p)?n:[...n,...(db[b]||[]).filter(x=>x.p)];
+    db={items:keep(d.items,'items'),savings:keep(d.savings||[],'savings')};save();render();
   }catch{alert('זה לא קובץ גיבוי תקין')}
 }
 // null = צריך לעדכן, undefined = לא שייך לחודש
@@ -341,7 +365,7 @@ const est=(i,m)=>i.type=='var'&&i.vals[m]==null&&amt(i,m)!=null;
 const pending=(i,m)=>amt(i,m)===null||est(i,m);
 function row(i){
   const v=amt(i,month), k=num(month)-num(i.start)+1;
-  let info=esc(i.who);
+  let info=(i.p?'🕶️ ':'')+esc(i.who);
   if(i.type=='plan') info+=`<br>תשלום ${k} מתוך ${i.n}, סה״כ ${nis(i.amount)}<br>נשארו אחרי החודש: ${i.n-k} תשלומים, ${nis(i.amount*(i.n-k)/i.n)}`;
   const field=i.type=='fixed'||i.type=='var'
     ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${pending(i,month)?'need':''}" value="${pending(i,month)?'':v}" placeholder="${v==null?'לעדכן':'≈ '+v}" onchange="setVal('${i.id}',this.value)">`
@@ -395,7 +419,7 @@ function dash(items){
       const k=num(month)-num(i.start)+1, left=i.n-k;
       plan=`<div class="bar"><i style="width:${k/i.n*100}%"></i></div><small>💳 תשלום ${k} מתוך ${i.n} · ${left?`נשארו ${left} (${nis(i.amount*left/i.n)})`:'תשלום אחרון 🎉'}</small>`;
     }
-    return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}${est(i,month)?'<small>≈ משוער</small>':''}</div>`;
+    return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${i.p?'🕶️ ':''}${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}${est(i,month)?'<small>≈ משוער</small>':''}</div>`;
   }).join('')||'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>';
   const first=Math.min(num(month),...db.items.map(i=>num(i.start)));
   const months=[];
@@ -455,7 +479,7 @@ async function hash(s){
 }
 function lock(){
   unsub.forEach(u=>u());unsub=[];
-  db={items:[],savings:[]};synced={items:{},savings:{}};ready={};
+  db={items:[],savings:[]};synced={};ready={};admin=false;
   document.body.className='locked';$('pin').value='';dots();
   showAccounts();
   if(auth) A.signOut(auth);
@@ -508,7 +532,8 @@ $('login').onsubmit=async e=>{
   $('lbtn').disabled=false;$('lbtn').textContent='';$('pin').value='';
   localStorage.setItem('budget-accounts',JSON.stringify([...new Set([...accounts(),email])]));
   localStorage.setItem('budget-email',email);
-  document.body.className=await hash(email)==ADMIN?'':'user';
+  admin=await hash(email)==ADMIN;
+  document.body.className=admin?'':'user';eye();
   resetF();resetS();listen();render();show('home');
 };
 document.addEventListener('visibilitychange',()=>{
@@ -715,14 +740,14 @@ function edit(id){
   for(const k of ['kind','type','name','cat','who']) $(k).value=i[k];
   $('type').onchange();$('type').disabled=true;
   $('amount').value=(i.type=='plan'?i.amount:est(i,month)?null:amt(i,month))??'';
-  $('n').value=i.n||'';$('day').value=i.day||'';$('cancel').hidden=false;
+  $('n').value=i.n||'';$('day').value=i.day||'';$('priv').checked=!!i.p;$('cancel').hidden=false;
   document.querySelector('#add h3').textContent='✏️ עריכת '+i.name;
   $('addbox').open=true;$('add').scrollIntoView();
 }
 $('add').onsubmit=e=>{
   e.preventDefault();
   const type=$('type').value, raw=$('amount').value, amount=+raw;
-  const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value,day:+$('day').value||0};
+  const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value,day:+$('day').value||0,p:$('priv').checked};
   if(editing){
     const i=db.items.find(x=>x.id==editing);
     Object.assign(i,f);
@@ -751,7 +776,7 @@ function renderSavings(){
       <div class="row"><div>יתרה ${c.k==month?'חדשה':'אחרונה ('+c.k+')'}</div><b>${nis(c.r.bal)}</b></div>
       <div class="row"><div>📈 תשואה</div>${c.y==null?'—':signed(c.y,c.y>=0)}<span class="amt">${c.pct==null?'':c.pct.toFixed(2)+'%'}</span></div>
       <small>נזיל: ${nis(c.liquid)}</small>`:'<p>אין יתרה עד החודש הזה</p>';
-    return `<div class="box"><p><b>🐷 ${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
+    return `<div class="box"><p><b>🐷 ${s.p?'🕶️ ':''}${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
   }).join('');
   $('stotal').innerHTML=`<div class="row"><div>🐷 סה״כ חסכונות</div><b>${nis(total)}</b></div><div class="row"><div>🔓 נזיל</div>${nis(liquid)}</div><div class="row"><div>🔒 לא נזיל</div>${nis(total-liquid)}</div>`;
   
@@ -760,7 +785,7 @@ function resetS(){sediting=null;$('sform').reset();$('sprev').disabled=false;$('
 function editS(id){
   const s=db.savings.find(x=>x.id==id);
   resetS();sediting=id;
-  $('sname').value=s.name;$('skind').value=s.kind;$('swho').value=s.who;$('sliq').value=s.liq;
+  $('sname').value=s.name;$('skind').value=s.kind;$('swho').value=s.who;$('sliq').value=s.liq;$('spriv').checked=!!s.p;
   const r=s.rec[month]||{}, pk=lastKey(s,month,true), c=calc(s,month);
   $('sbal').value=r.bal??'';$('sdep').value=r.dep??'';$('sy').value=r.y??'';
   $('spart').value=r.part??c?.r.part??'';
@@ -777,7 +802,7 @@ $('sform').onsubmit=e=>{
   db.savings??=[];
   let s=db.savings.find(x=>x.id==sediting);
   if(!s) db.savings.push(s={id:'s'+Date.now(),rec:{}});
-  Object.assign(s,{name:$('sname').value,kind:$('skind').value,who:$('swho').value,liq:$('sliq').value});
+  Object.assign(s,{name:$('sname').value,kind:$('skind').value,who:$('swho').value,liq:$('sliq').value,p:$('spriv').checked});
   const val=id=>$(id).value===''?undefined:+$(id).value;
   s.rec[month]={bal:val('sbal'),prev:val('sprev'),dep:val('sdep'),y:val('sy'),part:val('spart')};
   save();resetS();render();
