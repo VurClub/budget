@@ -61,18 +61,18 @@ body.user .private{display:none!important}
 </head>
 <body class="locked">
 <div id="lock"><form id="login">
-  <h2 id="ltitle">🔐 כניסה</h2>
-  <select id="uname"></select>
-  <input id="newname" placeholder="שם משתמש">
-  <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="סיסמה (4-6 ספרות)" autocomplete="off" required>
-  <button id="lbtn">כניסה</button>
-  <button type="button" id="forgot">שכחתי סיסמה</button>
+  <h2>🔐 כניסה</h2>
+  <input id="email" type="email" placeholder="אימייל" autocomplete="username" required>
+  <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="סיסמה (6 ספרות)" autocomplete="off" required>
+  <button id="lbtn" disabled>מתחבר…</button>
 </form></div>
 <header>
   <nav><button onclick="move(-1)">▶ הקודם</button><b id="title"></b><button onclick="move(1)">הבא ◀</button></nav>
   <div id="bal"></div>
   <div class="sum" id="sum"></div>
 </header>
+<small id="sync"></small>
+<button id="migrate" class="private" onclick="migrate()" hidden>☁️ העלה לענן את הנתונים מהטלפון הזה</button>
 <button onclick="lock()">🔒 יציאה</button>
 <div id="tabs">
   <button data-v="home" onclick="show('home')">🏠<br>ראשי</button>
@@ -155,19 +155,38 @@ $('who').innerHTML=opts(WHO);
 $('filter').innerHTML=opts(['כולם',...WHO]);
 
 const KEY='budget-v1';
-function load(){
-  try{db=JSON.parse(localStorage.getItem(KEY))||{}}
-  catch(e){alert('לא ניתן לקרוא את הנתונים. שום דבר לא נדרס.');throw e}
-  if(!db.items){
-    db.items=['ארנונה','שכירות','ועד בית','מעון','חשמל','מים','גז'].map((name,i)=>({
-      id:'d'+i,name,kind:'exp',type:i<4?'fixed':'var',cat:CATS[i<4?4:5],who:WHO[0],start:month,amount:0,vals:{}}));
-    save();
-  }
-  render();
-}
+const COLS=['items','savings'];
+let fs, F, A, auth, synced={items:{},savings:{}}, ready={}, unsub=[];
+const clean=o=>JSON.parse(JSON.stringify(o));
+// כותב לענן רק רשומות שהשתנו, כך ששני טלפונים לא דורסים זה את זה
 function save(){
-  try{localStorage.setItem(KEY,JSON.stringify(db))}
-  catch(e){alert('השמירה נכשלה')}
+  for(const c of COLS){
+    const ids=new Set();
+    for(const x of db[c]||[]){
+      ids.add(x.id);
+      const s=JSON.stringify(clean(x));
+      if(synced[c][x.id]!==s){synced[c][x.id]=s;F.setDoc(F.doc(fs,c,x.id),JSON.parse(s)).catch(fail)}
+    }
+    for(const id in synced[c]) if(!ids.has(id)){delete synced[c][id];F.deleteDoc(F.doc(fs,c,id)).catch(fail)}
+  }
+}
+function fail(e){alert(e.code=='permission-denied'?'אין הרשאה. בדוק את חוקי האבטחה ב-Firestore.':'שגיאת סנכרון: '+e.code)}
+function listen(){
+  unsub=COLS.map(c=>F.onSnapshot(F.collection(fs,c),{includeMetadataChanges:true},snap=>{
+    synced[c]={};
+    snap.forEach(d=>synced[c][d.id]=JSON.stringify(d.data()));
+    db[c]=Object.values(synced[c]).map(s=>JSON.parse(s)).sort((a,b)=>(a.at||0)-(b.at||0)||a.id.localeCompare(b.id));
+    if(!snap.metadata.fromCache) ready[c]=true;
+    $('sync').textContent=snap.metadata.hasPendingWrites?'⏳ מסנכרן…':snap.metadata.fromCache?'📴 אין חיבור':'☁️ מסונכרן';
+    $('migrate').hidden=!(ready.items&&!db.items.length&&localData());
+    render();
+  },fail));
+}
+function localData(){try{return JSON.parse(localStorage.getItem('budget-v1'))}catch{return null}}
+function migrate(){
+  const d=localData();
+  if(!d||!confirm('להעלות לענן את הנתונים מהטלפון הזה?')) return;
+  db={items:d.items||[],savings:d.savings||[]};save();render();
 }
 async function backup(){
   const file=new File([JSON.stringify(db)],'budget-backup-'+new Date().toISOString().slice(0,10)+'.json',{type:'application/json'});
@@ -181,7 +200,7 @@ async function restore(input){
     const d=JSON.parse(await file.text());
     if(!Array.isArray(d.items)) throw 0;
     if(!confirm('להחליף את כל הנתונים בגיבוי?')) return;
-    db=d;save();render();
+    db={items:d.items,savings:d.savings||[]};save();render();
   }catch{alert('זה לא קובץ גיבוי תקין')}
 }
 // null = צריך לעדכן, undefined = לא שייך לחודש
@@ -290,47 +309,38 @@ function insights(items){
     return a.length?`<details><summary>${ICON[c]} ${c}: ${nis(sum(a,month))} (${a.length})</summary>${a.map(i=>`<div class="row"><div>${esc(i.name)}<small>${esc(i.who)}</small></div>${nis(amt(i,month))}</div>`).join('')}</details>`:'';
   }).join('');
 }
-const UKEY='budget-users';
-let users=null, hiddenAt=0;
-try{users=JSON.parse(localStorage.getItem(UKEY))}catch{}
+const ADMIN="9ed6af196c236b2391498375a57b928ca4ba22049de06262b9d10e8afedab803";
+let hiddenAt=0;
 async function hash(s){
   const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
   return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
 }
 function lock(){
-  document.body.className='locked';
-  const n=users?.list.length||0, setup=n<2;
-  $('ltitle').textContent=setup?(n?'👤 משתמש שני':'👑 משתמש מנהל (שלך)'):'🔐 כניסה';
-  $('uname').hidden=setup;$('newname').hidden=!setup;$('newname').required=setup;
-  $('forgot').hidden=setup;$('lbtn').textContent=setup?'שמירה':'כניסה';
-  if(!setup){$('uname').innerHTML=users.list.map((u,i)=>`<option value="${i}">${esc(u.name)}</option>`).join('');$('uname').value=users.last||0}
-  $('pin').value=$('newname').value='';
+  unsub.forEach(u=>u());unsub=[];
+  db={items:[],savings:[]};synced={items:{},savings:{}};ready={};
+  document.body.className='locked';$('pin').value='';
+  $('email').value=localStorage.getItem('budget-email')||'';
+  if(auth) A.signOut(auth);
+}
+async function boot(){
+  const url='https://www.gstatic.com/firebasejs/12.19.0/firebase-';
+  try{
+    const [App,Au,Fi]=await Promise.all(['app','auth','firestore'].map(n=>import(url+n+'.js')));
+    const app=App.initializeApp({apiKey:"AIzaSyCsM7clfiQljj99HbHTY11QZQop2LNyQQY",authDomain:"monthly-budget-5539d.firebaseapp.com",projectId:"monthly-budget-5539d",appId:"1:609694865636:web:84415a95969c207e8074f1"});
+    A=Au;F=Fi;
+    auth=A.initializeAuth(app,{persistence:A.inMemoryPersistence});
+    fs=F.getFirestore(app);
+    $('lbtn').disabled=false;$('lbtn').textContent='כניסה';
+  }catch(e){$('lbtn').textContent='אין חיבור לאינטרנט. סגור ופתח שוב'}
 }
 $('login').onsubmit=async e=>{
   e.preventDefault();
-  users??={list:[]};
-  const pin=$('pin').value;
-  if(users.list.length<2){
-    users.list.push({name:$('newname').value,hash:await hash(pin)});
-    if(users.list.length==2){
-      const code=String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0');
-      users.rec=await hash(code);
-      alert('קוד שחזור, צלם ושמור: '+code);
-    }
-    localStorage.setItem(UKEY,JSON.stringify(users));
-    return lock();
-  }
-  const i=+$('uname').value;
-  if(await hash(pin)!=users.list[i].hash){$('pin').value='';return alert('סיסמה שגויה')}
-  users.last=i;localStorage.setItem(UKEY,JSON.stringify(users));
-  document.body.className=i?'user':'';
-  resetF();resetS();render();show('home');
-};
-$('forgot').onclick=async()=>{
-  const code=prompt('קוד שחזור');
-  if(!code) return;
-  if(await hash(code.trim())!=users.rec) return alert('קוד שגוי');
-  users=null;localStorage.removeItem(UKEY);lock();
+  const email=$('email').value.trim().toLowerCase();
+  try{await A.signInWithEmailAndPassword(auth,email,$('pin').value)}
+  catch(err){$('pin').value='';return alert(err.code=='auth/too-many-requests'?'יותר מדי ניסיונות, נסה מאוחר יותר':'הכניסה נכשלה: '+err.code)}
+  localStorage.setItem('budget-email',email);
+  document.body.className=await hash(email)==ADMIN?'':'user';
+  resetF();resetS();listen();render();show('home');
 };
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden) hiddenAt=Date.now();
@@ -441,10 +451,11 @@ $('sform').onsubmit=e=>{
 };
 $('skind').onchange=()=>{$('sliq').value={'פנסיה':'לא נזיל','מניות':'נזיל חלקית'}[$('skind').value]||'נזיל'};
 navigator.serviceWorker?.register('sw.js');
-navigator.storage?.persist?.();
-load();
+db={items:[],savings:[]};
+render();
 show('home');
 lock();
+boot();
 </script>
 </body>
 </html>
