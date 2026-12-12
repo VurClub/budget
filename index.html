@@ -244,6 +244,7 @@ html,body{overflow-x:clip}
 @keyframes bye{80%{opacity:1}to{opacity:0;visibility:hidden}}
 .ripple{position:fixed;z-index:40;width:14px;height:14px;margin:-7px;border-radius:50%;border:2px solid #f0c96a;pointer-events:none;animation:rip .6s ease-out forwards}
 @keyframes rip{to{transform:scale(6);opacity:0}}
+#picks{display:flex;gap:6px;overflow-x:auto}#picks button{font-size:1.4rem;flex:none}
 </style>
 </head>
 <body class="locked">
@@ -277,6 +278,8 @@ html,body{overflow-x:clip}
     <option value="var">משתנה (עדכון חודשי)</option><option value="plan">תשלומים / הלוואה</option>
   </select>
   <input id="name" class="wide" placeholder="שם" required>
+  <input id="icon" class="wide" maxlength="8" placeholder="אימוג׳י (ריק = אוטומטי לפי השם)">
+  <div class="wide" id="picks"></div>
   <select id="cat"></select><select id="who"></select>
   <input id="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="סכום">
   <input id="n" type="number" min="1" placeholder="מספר תשלומים" hidden>
@@ -359,8 +362,9 @@ html,body{overflow-x:clip}
 <script>
 const CATS=['דלק','רכב וביטוח','ביטוחים אחרים','חסכונות','הוצאות קבועות','הוצאות משתנות','תשלומים בחלוקה','הלוואה','ביגוד','אוכל','מקס סטוק','אוכל בחוץ','בילויים','אחר','הכנסות'];
 const ICON={'דלק':'⛽','רכב וביטוח':'🚗','ביטוחים אחרים':'🛡️','חסכונות':'🐷','הוצאות קבועות':'📌','הוצאות משתנות':'🔄','תשלומים בחלוקה':'💳','הלוואה':'🏦','ביגוד':'👕','אוכל':'🛒','מקס סטוק':'🛍️','אוכל בחוץ':'🍔','בילויים':'🎉','אחר':'📦','הכנסות':'💰'};
-const NAMED=[['חשמל','⚡'],['מים','💧'],['גז','🔥'],['ארנונה','🏛️'],['שכירות','🔑'],['ועד','🏢'],['מעון','🧸'],['משכורת','💼'],['קצבת','👶'],['ביטוח','🛡️'],['אינטרנט','🌐'],['טלפון','📱']];
-const itemIcon=i=>NAMED.find(x=>i.name.split(' ').some(w=>w.startsWith(x[0])))?.[1]||ICON[i.cat];
+const NAMED=[['לכל ילד','👶'],['RSU','🚀'],['ביטוח בריאות','🩺'],['דמי כרטיס','💳'],['אושר עד','🛒'],['קניות','🛒'],['בשר','🥩'],['סטוק','🛍️'],['שילב','🍼'],['קסטרו','👕'],['משחקי','🎠'],['מקדונלס','🍔'],['תספורת','💈'],['טלוויזיה','📺'],['מכבי','🏥'],['נסיעות','🚌'],['פלאפו','📱'],['אפל','🍎'],['הלוואה','🏦'],['רישיון','🪪'],['חובה','📋'],['צד ג','🤝'],['מקיף','🚘'],['חשמל','⚡'],['מים','💧'],['גז','🔥'],['ארנונה','🏛️'],['שכירות','🔑'],['ועד','🏢'],['מעון','🧸'],['משכורת','💼'],['קצבת','👶'],['גמל','🐫'],['השתלמות','🎓'],['פנסיה','🧓'],['מניות','📈'],['דלק','⛽'],['טסט','🔧'],['טיפול','🛠️'],['חניה','🅿️'],['ביטוח','🛡️'],['אינטרנט','🌐'],['טלפון','📱'],['סופר','🛒'],['קפה','☕'],['פיצה','🍕'],['מסעדה','🍽️'],['סרט','🎬'],['חופשה','✈️'],['מתנה','🎁'],['תרופ','💊'],['חוג','⚽'],['נעל','👟'],['נטפליקס','📺'],['ספוטיפיי','🎵']];
+const matchIcon=n=>NAMED.find(([k])=>k.includes(' ')?n.includes(k):n.split(' ').some(w=>w.startsWith(k)))?.[1];
+const itemIcon=i=>esc(i.icon||matchIcon(i.name)||ICON[i.cat]);
 const WHO=['משותף','מתן','ספיר','מיכאל'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -829,6 +833,8 @@ document.addEventListener('pointerdown',e=>{
   r.className='ripple';r.style.left=e.clientX+'px';r.style.top=e.clientY+'px';
   document.body.append(r);setTimeout(()=>r.remove(),600);
 });
+$('picks').innerHTML=['🛒','☕','🍕','⛽','🚗','🎁','💊','👕','🎉','✈️','🐶','💅'].map(e=>`<button type="button">${e}</button>`).join('');
+$('picks').onclick=e=>{const b=e.target.closest('button');if(b) $('icon').value=b.textContent};
 function show(v){
   if(cur) closeSheet();
   for(const s of ['home','manage','stats','savings','history']) $(s).hidden=s!=v;
@@ -866,14 +872,14 @@ function edit(id){
   for(const k of ['kind','type','name','cat','who']) $(k).value=i[k];
   $('type').onchange();$('type').disabled=true;
   $('amount').value=(i.type=='plan'?i.amount:est(i,month)?null:amt(i,month))??'';
-  $('n').value=i.n||'';$('day').value=i.day||'';$('priv').checked=!!i.p;$('cancel').hidden=false;
+  $('n').value=i.n||'';$('day').value=i.day||'';$('icon').value=i.icon||'';$('priv').checked=!!i.p;$('cancel').hidden=false;
   document.querySelector('#add h3').textContent='✏️ עריכת '+i.name;
   openSheet(i.cat);
 }
 $('add').onsubmit=e=>{
   e.preventDefault();
   const type=$('type').value, raw=$('amount').value, amount=+raw;
-  const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value,day:+$('day').value||0,p:$('priv').checked};
+  const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value,icon:$('icon').value.trim(),day:+$('day').value||0,p:$('priv').checked};
   if(editing){
     const i=db.items.find(x=>x.id==editing);
     Object.assign(i,f);
@@ -904,7 +910,7 @@ function renderSavings(){
       <div class="row"><div>יתרה ${c.k==month?'חדשה':'אחרונה ('+c.k+')'}</div><b>${nis(c.r.bal)}</b></div>
       <div class="row"><div>📈 תשואה</div>${c.y==null?'—':signed(c.y,c.y>=0)}<span class="amt">${c.pct==null?'':c.pct.toFixed(2)+'%'}</span></div>
       <small>נזיל: ${nis(c.liquid)}</small>`:'<p>אין יתרה עד החודש הזה</p>';
-    return `<div class="box sv" onclick="if(!event.target.closest('button'))this.classList.toggle('open')"><p><b> ${s.p?'🕶️ ':''}${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p><div class="mini"><b>${c?nis(c.r.bal):'—'}</b>${c&&c.pct!=null?`<span class="amt ${c.y>=0?'plus':'minus'}">${c.y>=0?'▲':'▼'} ${Math.abs(c.pct).toFixed(1)}%</span>`:''}</div>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
+    return `<div class="box sv" onclick="if(!event.target.closest('button'))this.classList.toggle('open')"><p><b>${matchIcon(s.name)||matchIcon(s.kind)||'🐷'} ${s.p?'🕶️ ':''}${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p><div class="mini"><b>${c?nis(c.r.bal):'—'}</b>${c&&c.pct!=null?`<span class="amt ${c.y>=0?'plus':'minus'}">${c.y>=0?'▲':'▼'} ${Math.abs(c.pct).toFixed(1)}%</span>`:''}</div>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
   }).join('');
   $('stotal').innerHTML=`<div class="row"><div>🐷 סה״כ חסכונות</div><b>${nis(total)}</b></div><div class="row"><div>🔓 נזיל</div>${nis(liquid)}</div><div class="row"><div>🔒 לא נזיל</div>${nis(total-liquid)}</div>`;
   
