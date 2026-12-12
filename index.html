@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="התקציב שלי">
+<title>התקציב שלי</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef3f2;--card:#fff;--ink:#14302e;--mute:#5d7471;--main:#0f6b63;--warn:#b25e00}
+@media(prefers-color-scheme:dark){:root{--bg:#0e1b1a;--card:#172827;--ink:#e6f1ef;--mute:#93aba7;--warn:#ffb356}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:640px;padding:env(safe-area-inset-top) 12px 40px;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+header{background:var(--main);color:#fff;border-radius:18px;padding:16px;margin:12px 0}
+nav,.row,.sum{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#bal{font-size:2.4rem;font-weight:700;text-align:center;margin:8px 0}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid #8886;border-radius:10px;padding:9px;min-width:0}
+button{cursor:pointer}
+details,#add{background:var(--card);border-radius:14px;padding:12px;margin:10px 0}
+summary{cursor:pointer;font-weight:600}
+.row{border-top:1px solid #8883;padding:10px 0;margin-top:8px}
+.row>div{flex:1}
+small{display:block;color:var(--mute)}
+.row input{width:100px}
+input.need{border:2px solid var(--warn)}
+#add{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#add h3{margin:0}
+#add h3,#add .wide{grid-column:1/-1}
+#save{background:var(--main);color:#fff}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <nav><button onclick="move(-1)">הקודם</button><b id="title"></b><button onclick="move(1)">הבא</button></nav>
+  <div id="bal"></div>
+  <div class="sum" id="sum"></div>
+</header>
+<select id="filter" onchange="render()"></select>
+<div id="list"></div>
+<form id="add">
+  <h3>הוספה</h3>
+  <select id="kind"><option value="exp">הוצאה</option><option value="inc">הכנסה</option></select>
+  <select id="type">
+    <option value="once">חד פעמי</option><option value="fixed">קבוע כל חודש</option>
+    <option value="var">משתנה (עדכון חודשי)</option><option value="plan">תשלומים / הלוואה</option>
+  </select>
+  <input id="name" class="wide" placeholder="שם" required>
+  <select id="cat"></select><select id="who"></select>
+  <input id="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="סכום">
+  <input id="n" type="number" min="1" placeholder="מספר תשלומים" hidden>
+  <button id="save" class="wide">שמור בחודש המוצג</button>
+</form>
+<details><summary>גיבוי ושחזור</summary>
+  <p><button onclick="backup()">שמור גיבוי</button></p>
+  <label>שחזור מקובץ: <input type="file" accept=".json" onchange="restore(this)"></label>
+</details>
+<script>
+const CATS=['דלק','רכב וביטוח','ביטוחים אחרים','חסכונות','הוצאות קבועות','הוצאות משתנות','תשלומים בחלוקה','הלוואה','ביגוד','אחר','הכנסות'];
+const WHO=['משותף','מתן','ספיר','מיכאל'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+const nis=v=>'₪'+v.toLocaleString('he-IL',{maximumFractionDigits:2});
+const num=m=>{const[y,x]=m.split('-');return y*12+ +x-1};
+const str=k=>Math.floor(k/12)+'-'+String(k%12+1).padStart(2,'0');
+const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
+const now=new Date();
+let month=str(now.getFullYear()*12+now.getMonth()), db;
+
+$('cat').innerHTML=opts(CATS);
+$('who').innerHTML=opts(WHO);
+$('filter').innerHTML=opts(['כולם',...WHO]);
+
+const KEY='budget-v1';
+function load(){
+  try{db=JSON.parse(localStorage.getItem(KEY))||{}}
+  catch(e){alert('לא ניתן לקרוא את הנתונים. שום דבר לא נדרס.');throw e}
+  if(!db.items){
+    db.items=['ארנונה','שכירות','ועד בית','מעון','חשמל','מים','גז'].map((name,i)=>({
+      id:'d'+i,name,kind:'exp',type:i<4?'fixed':'var',cat:CATS[i<4?4:5],who:WHO[0],start:month,amount:0,vals:{}}));
+    save();
+  }
+  render();
+}
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(db))}
+  catch(e){alert('השמירה נכשלה')}
+}
+async function backup(){
+  const file=new File([JSON.stringify(db)],'budget-backup-'+new Date().toISOString().slice(0,10)+'.json',{type:'application/json'});
+  if(navigator.canShare?.({files:[file]})) return navigator.share({files:[file]}).catch(()=>{});
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();
+}
+async function restore(input){
+  const file=input.files[0];input.value='';
+  if(!file) return;
+  try{
+    const d=JSON.parse(await file.text());
+    if(!Array.isArray(d.items)) throw 0;
+    if(!confirm('להחליף את כל הנתונים בגיבוי?')) return;
+    db=d;save();render();
+  }catch{alert('זה לא קובץ גיבוי תקין')}
+}
+// null = צריך לעדכן, undefined = לא שייך לחודש
+function amt(i,m){
+  const k=num(m)-num(i.start);
+  if(k<0||(i.end&&m>i.end)) return;
+  if(i.type=='once') return k?undefined:i.amount;
+  if(i.type=='plan') return k<i.n?i.amount/i.n:undefined;
+  if(i.type=='var') return i.vals[m]??null;
+  const last=Object.keys(i.vals).filter(x=>x<=m).sort().pop();
+  return (last?i.vals[last]:i.amount)||null;
+}
+function row(i){
+  const v=amt(i,month), k=num(month)-num(i.start)+1;
+  let info=esc(i.who);
+  if(i.type=='plan') info+=`<br>תשלום ${k} מתוך ${i.n}, סה״כ ${nis(i.amount)}<br>נשארו אחרי החודש: ${i.n-k} תשלומים, ${nis(i.amount*(i.n-k)/i.n)}`;
+  const field=i.type=='fixed'||i.type=='var'
+    ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${v==null?'need':''}" value="${v??''}" placeholder="לעדכן" onchange="setVal('${i.id}',this.value)">`
+    :`<b>${nis(v)}</b>`;
+  return `<div class="row"><div>${esc(i.name)}<small>${info}</small></div>${field}<button aria-label="מחיקה" onclick="del('${i.id}')">✕</button></div>`;
+}
+function render(){
+  const f=$('filter').value;
+  const items=db.items.filter(i=>amt(i,month)!==undefined&&(f=='כולם'||i.who==f));
+  const total=a=>a.reduce((s,i)=>s+(amt(i,month)||0),0);
+  const inc=total(items.filter(i=>i.kind=='inc')), exp=total(items.filter(i=>i.kind=='exp'));
+  const missing=items.filter(i=>amt(i,month)===null).length;
+  $('title').textContent=new Date(month+'-01').toLocaleDateString('he-IL',{month:'long',year:'numeric'});
+  $('bal').textContent=nis(inc-exp);
+  $('sum').innerHTML=`<span>הכנסות ${nis(inc)}</span><span>${missing?'ממתינים לעדכון: '+missing:''}</span><span>הוצאות ${nis(exp)}</span>`;
+  const open=new Set([...document.querySelectorAll('details[open]')].map(d=>d.dataset.c));
+  $('list').innerHTML=CATS.map(c=>{
+    const a=items.filter(i=>i.cat==c);
+    return a.length?`<details data-c="${c}" ${open.has(c)||a.some(i=>amt(i,month)===null)?'open':''}><summary>${c}: ${nis(total(a))}</summary>${a.map(row).join('')}</details>`:'';
+  }).join('');
+}
+function move(d){month=str(num(month)+d);render()}
+function setVal(id,v){
+  const i=db.items.find(x=>x.id==id);
+  if(v==='') delete i.vals[month]; else i.vals[month]=+v;
+  save();render();
+}
+function del(id){
+  const i=db.items.find(x=>x.id==id), rec=i.type=='fixed'||i.type=='var';
+  if(!confirm(rec?'להפסיק מהחודש הזה והלאה?':'למחוק את הרשומה לגמרי?')) return;
+  if(rec&&i.start<month) i.end=str(num(month)-1);
+  else db.items=db.items.filter(x=>x!==i);
+  save();render();
+}
+$('type').onchange=()=>{
+  const t=$('type').value;
+  $('n').hidden=t!='plan';$('n').required=t=='plan';
+  $('amount').placeholder=t=='plan'?'סכום כולל':'סכום';
+};
+$('kind').onchange=()=>{$('cat').value=$('kind').value=='inc'?'הכנסות':CATS[0]};
+$('add').onsubmit=e=>{
+  e.preventDefault();
+  const type=$('type').value, amount=+$('amount').value;
+  db.items.push({id:'i'+Date.now(),name:$('name').value,kind:$('kind').value,type,cat:$('cat').value,who:$('who').value,
+    start:month,amount,n:+$('n').value||1,vals:type=='var'&&$('amount').value?{[month]:amount}:{}});
+  save();render();
+  $('name').value=$('amount').value=$('n').value='';
+};
+navigator.serviceWorker?.register('sw.js');
+navigator.storage?.persist?.();
+load();
+</script>
+</body>
+</html>
