@@ -37,25 +37,56 @@ input.need{border:2px solid var(--warn)}
 .amt{direction:ltr;font-weight:700}
 .month{width:100%;text-align:start;margin-top:8px}
 [hidden]{display:none!important}
+header{background:linear-gradient(135deg,#0f6b63,#2b4c9b);box-shadow:0 8px 20px #0004}
+header button{color:#fff;background:#ffffff2e;border:0;font-weight:600}
+body{padding-bottom:110px}
+.box,details,#add,#sform,.month{border-radius:18px;box-shadow:0 2px 10px #0000001a}
+#tabs{position:fixed;bottom:0;left:0;right:0;margin:0;gap:4px;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--card);box-shadow:0 -2px 12px #0002}
+#tabs button{border:0;font-size:.8rem;padding:6px 2px}
+#sform{display:grid;grid-template-columns:1fr 1fr;gap:8px;background:var(--card);padding:12px;margin:10px 0}
+#sform h3,#sform .wide{grid-column:1/-1;margin:0}
+#sform label{font-size:.8rem;color:var(--mute)}
+#sform input,#sform select{width:100%}
+.acts{display:flex;gap:8px;margin-top:8px}
 </style>
 </head>
 <body>
 <header>
-  <nav><button onclick="move(-1)">הקודם</button><b id="title"></b><button onclick="move(1)">הבא</button></nav>
+  <nav><button onclick="move(-1)">▶ הקודם</button><b id="title"></b><button onclick="move(1)">הבא ◀</button></nav>
   <div id="bal"></div>
   <div class="sum" id="sum"></div>
 </header>
 <div id="tabs">
-  <button data-v="home" onclick="show('home')">ראשי</button>
-  <button data-v="manage" onclick="show('manage')">הוספה ועדכון</button>
-  <button data-v="history" onclick="show('history')">היסטוריה</button>
+  <button data-v="home" onclick="show('home')">🏠<br>ראשי</button>
+  <button data-v="manage" onclick="show('manage')">➕<br>הוספה</button>
+  <button data-v="savings" onclick="show('savings')">🐷<br>חסכונות</button>
+  <button data-v="history" onclick="show('history')">📅<br>היסטוריה</button>
 </div>
 <select id="filter" onchange="render()"></select>
 <section id="home">
   <div class="box"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
+  <div class="box" id="homesave"></div>
   <div class="box"><div id="feed"></div></div>
 </section>
 <section id="history" hidden></section>
+<section id="savings" hidden>
+  <div class="box" id="stotal"></div>
+  <div id="slist"></div>
+  <form id="sform">
+    <h3 id="stitle">➕ חיסכון חדש</h3>
+    <label class="wide">שם החיסכון<input id="sname" required></label>
+    <label>סוג<select id="skind"><option>קופת גמל</option><option>השתלמות</option><option>פנסיה</option><option>מניות</option><option>אחר</option></select></label>
+    <label>שייך ל<select id="swho"></select></label>
+    <label>נזילות<select id="sliq"><option>נזיל</option><option>לא נזיל</option><option>נזיל חלקית</option></select></label>
+    <label>כמה נזיל (אם חלקי)<input id="spart" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>יתרה קודמת<input id="sprev" type="number" step="0.01" min="0" inputmode="decimal"></label>
+    <label>יתרה חדשה<input id="sbal" type="number" step="0.01" min="0" inputmode="decimal" required></label>
+    <label>הפקדות מאז העדכון<input id="sdep" type="number" step="0.01" inputmode="decimal"></label>
+    <label>תשואה ₪ (ריק = חישוב)<input id="sy" type="number" step="0.01" inputmode="text"></label>
+    <button class="wide" id="ssave">💾 שמור לחודש המוצג</button>
+    <button type="button" class="wide" onclick="resetS()">ניקוי / ביטול</button>
+  </form>
+</section>
 <section id="manage" hidden>
 <div id="list"></div>
 <form id="add">
@@ -69,7 +100,8 @@ input.need{border:2px solid var(--warn)}
   <select id="cat"></select><select id="who"></select>
   <input id="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="סכום">
   <input id="n" type="number" min="1" placeholder="מספר תשלומים" hidden>
-  <button id="save" class="wide">שמור בחודש המוצג</button>
+  <button id="save" class="wide">💾 שמור בחודש המוצג</button>
+  <button type="button" class="wide" id="cancel" onclick="resetF()" hidden>ביטול עריכה</button>
 </form>
 <details><summary>גיבוי ושחזור</summary>
   <p><button onclick="backup()">שמור גיבוי</button></p>
@@ -78,6 +110,7 @@ input.need{border:2px solid var(--warn)}
 </section>
 <script>
 const CATS=['דלק','רכב וביטוח','ביטוחים אחרים','חסכונות','הוצאות קבועות','הוצאות משתנות','תשלומים בחלוקה','הלוואה','ביגוד','אחר','הכנסות'];
+const ICON={'דלק':'⛽','רכב וביטוח':'🚗','ביטוחים אחרים':'🛡️','חסכונות':'🐷','הוצאות קבועות':'🏠','הוצאות משתנות':'💡','תשלומים בחלוקה':'💳','הלוואה':'🏦','ביגוד':'👕','אחר':'📦','הכנסות':'💰'};
 const WHO=['משותף','מתן','ספיר','מיכאל'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -88,7 +121,8 @@ const opts=a=>a.map(x=>`<option>${x}</option>`).join('');
 const now=new Date();
 let month=str(now.getFullYear()*12+now.getMonth()), db;
 
-$('cat').innerHTML=opts(CATS);
+$('cat').innerHTML=CATS.map(c=>`<option value="${c}">${ICON[c]} ${c}</option>`).join('');
+$('swho').innerHTML=opts(WHO);
 $('who').innerHTML=opts(WHO);
 $('filter').innerHTML=opts(['כולם',...WHO]);
 
@@ -139,7 +173,7 @@ function row(i){
   const field=i.type=='fixed'||i.type=='var'
     ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${v==null?'need':''}" value="${v??''}" placeholder="לעדכן" onchange="setVal('${i.id}',this.value)">`
     :`<b>${nis(v)}</b>`;
-  return `<div class="row"><div>${esc(i.name)}<small>${info}</small></div>${field}<button aria-label="מחיקה" onclick="del('${i.id}')">✕</button></div>`;
+  return `<div class="row"><div>${esc(i.name)}<small>${info}</small></div>${field}<button aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
 }
 function render(){
   const f=$('filter').value;
@@ -153,9 +187,10 @@ function render(){
   const open=new Set([...document.querySelectorAll('details[open]')].map(d=>d.dataset.c));
   $('list').innerHTML=CATS.map(c=>{
     const a=items.filter(i=>i.cat==c);
-    return a.length?`<details data-c="${c}" ${open.has(c)||a.some(i=>amt(i,month)===null)?'open':''}><summary>${c}: ${nis(total(a))}</summary>${a.map(row).join('')}</details>`:'';
+    return a.length?`<details data-c="${c}" ${open.has(c)||a.some(i=>amt(i,month)===null)?'open':''}><summary>${ICON[c]} ${c}: ${nis(total(a))}</summary>${a.map(row).join('')}</details>`:'';
   }).join('');
   dash(items);
+  renderSavings();
 }
 function totals(m){
   const f=$('filter').value;
@@ -172,7 +207,7 @@ function dash(items){
   $('feed').innerHTML=[...items].reverse().map(i=>{
     const v=amt(i,month);
     const date=i.at&&i.type=='once'?' · '+new Date(i.at).toLocaleDateString('he-IL'):'';
-    return `<div class="row"><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small></div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
+    return `<div class="row"><div>${esc(i.name)}<small>${ICON[i.cat]} ${i.cat} · ${esc(i.who)}${date}</small></div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
   }).join('')||'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>';
   const first=Math.min(num(month),...db.items.map(i=>num(i.start)));
   const months=[];
@@ -185,11 +220,11 @@ function dash(items){
   }).join('');
 }
 function show(v){
-  for(const s of ['home','manage','history']) $(s).hidden=s!=v;
+  for(const s of ['home','manage','savings','history']) $(s).hidden=s!=v;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));
   scrollTo(0,0);
 }
-function move(d){month=str(num(month)+d);render()}
+function move(d){resetF();resetS();month=str(num(month)+d);render()}
 function setVal(id,v){
   const i=db.items.find(x=>x.id==id);
   if(v==='') delete i.vals[month]; else i.vals[month]=+v;
@@ -208,14 +243,86 @@ $('type').onchange=()=>{
   $('amount').placeholder=t=='plan'?'סכום כולל':'סכום';
 };
 $('kind').onchange=()=>{$('cat').value=$('kind').value=='inc'?'הכנסות':CATS[0]};
+let editing=null, sediting=null;
+function resetF(){
+  editing=null;$('add').reset();$('type').disabled=false;$('type').onchange();
+  $('cancel').hidden=true;document.querySelector('#add h3').textContent='הוספה';
+}
+function edit(id){
+  show('manage');
+  const i=db.items.find(x=>x.id==id);
+  resetF();editing=id;
+  for(const k of ['kind','type','name','cat','who']) $(k).value=i[k];
+  $('type').onchange();$('type').disabled=true;
+  $('amount').value=(i.type=='plan'?i.amount:amt(i,month))??'';
+  $('n').value=i.n||'';$('cancel').hidden=false;
+  document.querySelector('#add h3').textContent='✏️ עריכת '+i.name;
+  $('add').scrollIntoView();
+}
 $('add').onsubmit=e=>{
   e.preventDefault();
-  const type=$('type').value, amount=+$('amount').value;
-  db.items.push({id:'i'+Date.now(),name:$('name').value,kind:$('kind').value,type,cat:$('cat').value,who:$('who').value,
-    at:Date.now(),start:month,amount,n:+$('n').value||1,vals:type=='var'&&$('amount').value?{[month]:amount}:{}});
-  save();render();
-  $('name').value=$('amount').value=$('n').value='';
+  const type=$('type').value, raw=$('amount').value, amount=+raw;
+  const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value};
+  if(editing){
+    const i=db.items.find(x=>x.id==editing);
+    Object.assign(i,f);
+    if(type=='once'||type=='plan'){i.amount=amount;i.n=+$('n').value||1}
+    else if(raw==='') delete i.vals[month];
+    else if(amount!==amt(i,month)) i.vals[month]=amount;
+  }else db.items.push({...f,id:'i'+Date.now(),type,at:Date.now(),start:month,amount,n:+$('n').value||1,vals:type=='var'&&raw?{[month]:amount}:{}});
+  save();resetF();render();
 };
+const lastKey=(s,m,strict)=>Object.keys(s.rec).filter(k=>strict?k<m:k<=m).sort().pop();
+function calc(s,m){
+  const k=lastKey(s,m);
+  if(!k) return;
+  const r=s.rec[k], pk=lastKey(s,k,true), prev=pk?s.rec[pk].bal:r.prev;
+  const y=r.y??(prev==null?null:r.bal-prev-(r.dep||0));
+  const liquid=s.liq=='נזיל'?r.bal:s.liq=='לא נזיל'?0:Math.min(r.part||0,r.bal);
+  return {k,r,prev,y,pct:y!=null&&prev?y/prev*100:null,liquid};
+}
+function renderSavings(){
+  const f=$('filter').value;
+  let total=0,liquid=0;
+  $('slist').innerHTML=(db.savings||[]).filter(s=>f=='כולם'||s.who==f).map(s=>{
+    const c=calc(s,month);
+    if(c){total+=c.r.bal;liquid+=c.liquid}
+    const info=c?`<div class="row"><div>יתרה קודמת</div>${c.prev==null?'—':nis(c.prev)}</div>
+      <div class="row"><div>יתרה ${c.k==month?'חדשה':'אחרונה ('+c.k+')'}</div><b>${nis(c.r.bal)}</b></div>
+      <div class="row"><div>📈 תשואה</div>${c.y==null?'—':signed(c.y,c.y>=0)}<span class="amt">${c.pct==null?'':c.pct.toFixed(2)+'%'}</span></div>
+      <small>נזיל: ${nis(c.liquid)}</small>`:'<p>אין יתרה עד החודש הזה</p>';
+    return `<div class="box"><p><b>🐷 ${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
+  }).join('');
+  $('stotal').innerHTML=`<div class="row"><div>🐷 סה״כ חסכונות</div><b>${nis(total)}</b></div><div class="row"><div>🔓 נזיל</div>${nis(liquid)}</div><div class="row"><div>🔒 לא נזיל</div>${nis(total-liquid)}</div>`;
+  $('homesave').innerHTML=$('stotal').innerHTML;
+}
+function resetS(){sediting=null;$('sform').reset();$('sprev').disabled=false;$('stitle').textContent='➕ חיסכון חדש'}
+function editS(id){
+  const s=db.savings.find(x=>x.id==id);
+  resetS();sediting=id;
+  $('sname').value=s.name;$('skind').value=s.kind;$('swho').value=s.who;$('sliq').value=s.liq;
+  const r=s.rec[month]||{}, pk=lastKey(s,month,true), c=calc(s,month);
+  $('sbal').value=r.bal??'';$('sdep').value=r.dep??'';$('sy').value=r.y??'';
+  $('spart').value=r.part??c?.r.part??'';
+  $('sprev').value=pk?s.rec[pk].bal:r.prev??'';$('sprev').disabled=!!pk;
+  $('stitle').textContent='✏️ '+s.name+' · '+month;
+  $('sform').scrollIntoView();
+}
+function delS(id){
+  if(!confirm('למחוק את החיסכון וכל ההיסטוריה שלו?')) return;
+  db.savings=db.savings.filter(x=>x.id!=id);save();resetS();render();
+}
+$('sform').onsubmit=e=>{
+  e.preventDefault();
+  db.savings??=[];
+  let s=db.savings.find(x=>x.id==sediting);
+  if(!s) db.savings.push(s={id:'s'+Date.now(),rec:{}});
+  Object.assign(s,{name:$('sname').value,kind:$('skind').value,who:$('swho').value,liq:$('sliq').value});
+  const val=id=>$(id).value===''?undefined:+$(id).value;
+  s.rec[month]={bal:val('sbal'),prev:val('sprev'),dep:val('sdep'),y:val('sy'),part:val('spart')};
+  save();resetS();render();
+};
+$('skind').onchange=()=>{$('sliq').value={'פנסיה':'לא נזיל','מניות':'נזיל חלקית'}[$('skind').value]||'נזיל'};
 navigator.serviceWorker?.register('sw.js');
 navigator.storage?.persist?.();
 load();
