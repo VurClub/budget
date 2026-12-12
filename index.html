@@ -52,29 +52,47 @@ details>form#add,details>form#sform{box-shadow:none;background:none;padding:8px 
 .pie{width:180px;height:180px;border-radius:50%;margin:12px auto;display:grid;place-items:center}
 .pie div{width:112px;height:112px;border-radius:50%;background:var(--card);display:grid;place-content:center;text-align:center;font-weight:700}
 .dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-inline-end:6px}
+body.locked>*:not(#lock){display:none!important}
+body:not(.locked)>#lock{display:none}
+body.user .adm{display:none!important}
+#lock form{display:grid;gap:10px;margin-top:15vh;background:var(--card);padding:20px;border-radius:18px;text-align:center}
+.tip{border-top:1px solid #8883;padding:10px 0}
 </style>
 </head>
-<body>
+<body class="locked">
+<div id="lock"><form id="login">
+  <h2 id="ltitle">🔐 כניסה</h2>
+  <select id="uname"></select>
+  <input id="newname" placeholder="שם משתמש">
+  <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{4,6}" maxlength="6" placeholder="סיסמה (4-6 ספרות)" autocomplete="off" required>
+  <button id="lbtn">כניסה</button>
+  <button type="button" id="forgot">שכחתי סיסמה</button>
+</form></div>
 <header>
   <nav><button onclick="move(-1)">▶ הקודם</button><b id="title"></b><button onclick="move(1)">הבא ◀</button></nav>
   <div id="bal"></div>
   <div class="sum" id="sum"></div>
 </header>
+<button onclick="lock()">🔒 יציאה</button>
 <div id="tabs">
   <button data-v="home" onclick="show('home')">🏠<br>ראשי</button>
   <button data-v="manage" onclick="show('manage')">➕<br>הוספה</button>
-  <button data-v="savings" onclick="show('savings')">🐷<br>חסכונות</button>
-  <button data-v="history" onclick="show('history')">📅<br>היסטוריה</button>
+  <button data-v="stats" onclick="show('stats')">📊<br>ניתוח</button>
+  <button class="adm" data-v="savings" onclick="show('savings')">🐷<br>חסכונות</button>
+  <button class="adm" data-v="history" onclick="show('history')">📅<br>היסטוריה</button>
 </div>
 <select id="filter" onchange="render()"></select>
 <section id="home">
-  <div class="box"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
-  <div class="box" id="homesave"></div>
-  <details open><summary>🥧 הוצאות לפי קטגוריה</summary><div id="pcat"></div></details>
-  <details><summary>👨‍👩‍👧 הוצאות לפי פרופיל</summary><div id="pwho"></div></details>
+  <div class="box adm"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
+  <div class="box adm" id="homesave"></div>
   <div class="box"><div id="feed"></div></div>
 </section>
 <section id="history" hidden></section>
+<section id="stats" hidden>
+  <div class="box"><h3>🥧 הוצאות לפי קטגוריה</h3><div id="pcat"></div></div>
+  <div class="box adm"><h3>💡 תובנות החודש</h3><div id="tips"></div></div>
+  <div id="detail"></div>
+</section>
 <section id="savings" hidden>
   <div class="box" id="stotal"></div>
   <div id="slist"></div>
@@ -113,7 +131,7 @@ details>form#add,details>form#sform{box-shadow:none;background:none;padding:8px 
   <button type="button" class="wide" id="cancel" onclick="resetF()" hidden>ביטול עריכה</button>
 </form>
   </details>
-<details><summary>גיבוי ושחזור</summary>
+<details class="adm"><summary>גיבוי ושחזור</summary>
   <p><button onclick="backup()">שמור גיבוי</button></p>
   <label>שחזור מקובץ: <input type="file" accept=".json" onchange="restore(this)"></label>
 </details>
@@ -183,7 +201,7 @@ function row(i){
   const field=i.type=='fixed'||i.type=='var'
     ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${v==null?'need':''}" value="${v??''}" placeholder="לעדכן" onchange="setVal('${i.id}',this.value)">`
     :`<b>${nis(v)}</b>`;
-  return `<div class="row"><div>${esc(i.name)}<small>${info}</small></div>${field}<button aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
+  return `<div class="row"><div>${esc(i.name)}<small>${info}</small></div>${field}<button class="adm" aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button class="adm" aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
 }
 function render(){
   const f=$('filter').value;
@@ -203,7 +221,7 @@ function render(){
   renderSavings();
   const ex=items.filter(i=>i.kind=='exp');
   pie('pcat',CATS.map(c=>[ICON[c]+' '+c,ex.filter(i=>i.cat==c)]));
-  pie('pwho',WHO.map(w=>[w,ex.filter(i=>i.who==w)]));
+  insights(items);
 }
 function totals(m){
   const f=$('filter').value;
@@ -240,8 +258,86 @@ function pie(id,groups){
   const stops=d.map((x,n)=>`${colors[n%15]} ${at}% ${at+=x[1]/sum*100}%`);
   $(id).innerHTML=sum?`<div class="pie" style="background:conic-gradient(${stops})"><div>${nis(sum)}</div></div>`+d.map((x,n)=>`<div class="row"><div><span class="dot" style="background:${colors[n%15]}"></span>${x[0]}</div>${nis(x[1])}<small>${Math.round(x[1]/sum*100)}%</small></div>`).join(''):'<p>אין עדיין הוצאות בחודש הזה</p>';
 }
+function insights(items){
+  const prev=str(num(month)-1), f=$('filter').value;
+  const old=db.items.filter(i=>amt(i,prev)!==undefined&&(f=='כולם'||i.who==f));
+  const sum=(a,m)=>a.reduce((s,i)=>s+(amt(i,m)||0),0);
+  const t=totals(month), o=totals(prev), tips=[];
+  const diff=(now,was)=>`${now>was?'⬆️ עלו':'⬇️ ירדו'} ב-${nis(Math.abs(now-was))} (${Math.round(Math.abs(now-was)/was*100)}%)`;
+  const missing=items.filter(i=>amt(i,month)===null);
+  if(missing.length) tips.push('⏳ טרם עודכנו: '+missing.map(i=>esc(i.name)).join(', ')+'. התמונה חלקית.');
+  if(t.inc){
+    const r=Math.round(t.bal/t.inc*100);
+    tips.push(t.bal<0?`🚨 ההוצאות גבוהות מההכנסות ב-${nis(-t.bal)}`:`✅ נשארו ${r}% מההכנסות`);
+  }
+  if(!o.exp) tips.push('📅 השוואה לחודש קודם תופיע כשיהיו בו נתונים.');
+  else{
+    if(t.exp!=o.exp) tips.push(`💸 סה״כ ההוצאות ${diff(t.exp,o.exp)} לעומת חודש שעבר`);
+    for(const c of CATS.filter(c=>c!='הכנסות')){
+      const a=items.filter(i=>i.cat==c&&i.kind=='exp'), b=old.filter(i=>i.cat==c&&i.kind=='exp');
+      if(a.some(i=>amt(i,month)===null)) continue;
+      const x=sum(a,month), y=sum(b,prev);
+      if(x&&y&&Math.abs(x-y)/y>=.05) tips.push(`${ICON[c]} הוצאות ${c} ${diff(x,y)}`);
+      else if(x&&!y) tips.push(`${ICON[c]} חדש החודש: ${c}, ${nis(x)}`);
+      else if(y&&!x) tips.push(`${ICON[c]} אין החודש הוצאות ${c} (בחודש שעבר ${nis(y)})`);
+    }
+  }
+  const ending=items.filter(i=>i.type=='plan'&&num(month)-num(i.start)==i.n-1);
+  if(ending.length) tips.push(`🎉 תשלום אחרון: ${ending.map(i=>esc(i.name)).join(', ')}. יתפנו ${nis(sum(ending,month))} בחודש.`);
+  $('tips').innerHTML=tips.map(x=>`<div class="tip">${x}</div>`).join('');
+  $('detail').innerHTML=CATS.map(c=>{
+    const a=items.filter(i=>i.cat==c&&i.kind=='exp'&&amt(i,month)).sort((x,y)=>amt(y,month)-amt(x,month));
+    return a.length?`<details><summary>${ICON[c]} ${c}: ${nis(sum(a,month))} (${a.length})</summary>${a.map(i=>`<div class="row"><div>${esc(i.name)}<small>${esc(i.who)}</small></div>${nis(amt(i,month))}</div>`).join('')}</details>`:'';
+  }).join('');
+}
+const UKEY='budget-users';
+let users=null, hiddenAt=0;
+try{users=JSON.parse(localStorage.getItem(UKEY))}catch{}
+async function hash(s){
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+function lock(){
+  document.body.className='locked';
+  const n=users?.list.length||0, setup=n<2;
+  $('ltitle').textContent=setup?(n?'👤 משתמש שני (תצוגה רגילה)':'👑 משתמש מנהל (שלך)'):'🔐 כניסה';
+  $('uname').hidden=setup;$('newname').hidden=!setup;$('newname').required=setup;
+  $('forgot').hidden=setup;$('lbtn').textContent=setup?'שמירה':'כניסה';
+  if(!setup){$('uname').innerHTML=users.list.map((u,i)=>`<option value="${i}">${esc(u.name)}</option>`).join('');$('uname').value=users.last||0}
+  $('pin').value=$('newname').value='';
+}
+$('login').onsubmit=async e=>{
+  e.preventDefault();
+  users??={list:[]};
+  const pin=$('pin').value;
+  if(users.list.length<2){
+    users.list.push({name:$('newname').value,hash:await hash(pin)});
+    if(users.list.length==2){
+      const code=String(crypto.getRandomValues(new Uint32Array(1))[0]).padStart(10,'0');
+      users.rec=await hash(code);
+      alert('קוד שחזור, צלם ושמור: '+code);
+    }
+    localStorage.setItem(UKEY,JSON.stringify(users));
+    return lock();
+  }
+  const i=+$('uname').value;
+  if(await hash(pin)!=users.list[i].hash){$('pin').value='';return alert('סיסמה שגויה')}
+  users.last=i;localStorage.setItem(UKEY,JSON.stringify(users));
+  document.body.className=i?'user':'';
+  resetF();resetS();render();show('home');
+};
+$('forgot').onclick=async()=>{
+  const code=prompt('קוד שחזור');
+  if(!code) return;
+  if(await hash(code.trim())!=users.rec) return alert('קוד שגוי');
+  users=null;localStorage.removeItem(UKEY);lock();
+};
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) hiddenAt=Date.now();
+  else if(hiddenAt&&Date.now()-hiddenAt>60000) lock();
+});
 function show(v){
-  for(const s of ['home','manage','savings','history']) $(s).hidden=s!=v;
+  for(const s of ['home','manage','stats','savings','history']) $(s).hidden=s!=v;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));
   scrollTo(0,0);
 }
@@ -348,6 +444,7 @@ navigator.serviceWorker?.register('sw.js');
 navigator.storage?.persist?.();
 load();
 show('home');
+lock();
 </script>
 </body>
 </html>
