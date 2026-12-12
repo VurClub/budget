@@ -136,6 +136,18 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
 .chart{cursor:pointer;text-align:center}
 .chart:not(.open) .more{display:none}
 @media(prefers-reduced-motion:reduce){#ticker{overflow-x:auto}}
+#ticker{background:var(--card);color:var(--mute);font-weight:400;font-size:.9rem;box-shadow:0 4px 24px #0000000f}
+#ticker .amt{color:var(--ink)}
+:root[data-theme=light]{color-scheme:light;--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e}
+:root[data-theme=dark]{color-scheme:dark;--bg:#000;--card:#1c1c1e;--ink:#fff}
+#alerts{display:none}
+#grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#grid .box{margin:0;min-width:0;padding:4px 8px 10px}
+#grid h3{font-size:.85rem}
+#grid .box:not(.open) .row,#grid .box:not(.open) .hint{display:none}
+#grid .box:not(.open) .pie{width:120px;height:120px}
+#grid .box:not(.open) .pie div{width:80px;height:80px;font-size:.8rem}
+#grid .open{grid-column:1/-1}
 </style>
 </head>
 <body class="locked">
@@ -169,22 +181,27 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
 <select id="filter" onchange="render()"></select>
 <section id="home">
   <div id="alerts"></div>
-  <details open><summary>🏆 יעדי חיסכון</summary><div id="goals"></div></details>
-  <details><summary>📏 תקציבים</summary><div id="budgets"></div></details>
-  <div class="box adm"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
-  <div class="box adm" id="homesave"></div>
+  
+  
+  
+  
   <div class="box"><div id="feed"></div></div>
 </section>
-<section id="history" hidden></section>
+<section id="history" hidden><div class="box adm"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div><div id="months"></div></section>
 <section id="stats" hidden>
-  <div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>🥧 הוצאות</h3><div id="pcat"></div><div id="detail" class="more"></div></div>
-  <div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>🐷 חסכונות לפי סוג</h3><div id="skinds"></div></div>
-  <div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>👨‍👩‍👦 חסכונות לפי בעלים</h3><div id="sowners"></div></div>
+<div id="grid">
+<div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>🥧 הוצאות</h3><div id="pcat"></div><div id="detail" class="more"></div></div>
+<div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>💰 הכנסות</h3><div id="pinc"></div></div>
+<div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>🐷 לפי סוג</h3><div id="skinds"></div></div>
+<div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>👨‍👩‍👦 לפי בעלים</h3><div id="sowners"></div></div>
+</div>
+<details><summary>📏 תקציבים</summary><div id="budgets"></div></details>
   <div hidden><div id="coach"></div><div id="tips"></div></div>
 </section>
 <section id="savings" hidden>
   <div class="box" id="stotal"></div>
   <div id="slist"></div>
+  <details open><summary>🏆 יעדי חיסכון</summary><div id="goals"></div></details>
   <details id="sbox"><summary>🐷 הוספה / עדכון חיסכון</summary>
   <form id="sform">
     <h3 id="stitle">➕ חיסכון חדש</h3>
@@ -312,25 +329,31 @@ function amt(i,m){
   if(k<0||(i.end&&m>i.end)) return;
   if(i.type=='once') return k?undefined:i.amount;
   if(i.type=='plan') return k<i.n?i.amount/i.n:undefined;
-  if(i.type=='var') return i.vals[m]??null;
+  if(i.type=='var'){
+    if(i.vals[m]!=null) return i.vals[m];
+    const prev=Object.keys(i.vals).filter(x=>x<m).sort().pop();
+    return prev?i.vals[prev]:null;
+  }
   const last=Object.keys(i.vals).filter(x=>x<=m).sort().pop();
   return (last?i.vals[last]:i.amount)||null;
 }
+const est=(i,m)=>i.type=='var'&&i.vals[m]==null&&amt(i,m)!=null;
+const pending=(i,m)=>amt(i,m)===null||est(i,m);
 function row(i){
   const v=amt(i,month), k=num(month)-num(i.start)+1;
   let info=esc(i.who);
   if(i.type=='plan') info+=`<br>תשלום ${k} מתוך ${i.n}, סה״כ ${nis(i.amount)}<br>נשארו אחרי החודש: ${i.n-k} תשלומים, ${nis(i.amount*(i.n-k)/i.n)}`;
   const field=i.type=='fixed'||i.type=='var'
-    ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${v==null?'need':''}" value="${v??''}" placeholder="לעדכן" onchange="setVal('${i.id}',this.value)">`
+    ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${pending(i,month)?'need':''}" value="${pending(i,month)?'':v}" placeholder="${v==null?'לעדכן':'≈ '+v}" onchange="setVal('${i.id}',this.value)">`
     :`<b>${nis(v)}</b>`;
-  return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${info}</small></div>${field}<button class="adm" aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button class="adm" aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
+  return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${info}</small></div>${field}${est(i,month)?`<button aria-label="אישור הסכום המשוער" onclick="setVal('${i.id}',${v})">✔️</button>`:''}<button class="adm" aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button class="adm" aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
 }
 function render(){
   const f=$('filter').value;
   const items=db.items.filter(i=>amt(i,month)!==undefined&&(f=='כולם'||i.who==f));
   const total=a=>a.reduce((s,i)=>s+(amt(i,month)||0),0);
   const inc=total(items.filter(i=>i.kind=='inc')), exp=total(items.filter(i=>i.kind=='exp'));
-  const missing=items.filter(i=>amt(i,month)===null).length;
+  const missing=items.filter(i=>pending(i,month)).length;
   $('title').textContent=new Date(month+'-01').toLocaleDateString('he-IL',{month:'long',year:'numeric'});
   countTo(inc-exp);
   $('sum').innerHTML=`<span>הכנסות ${nis(inc)}</span><span>${missing?'ממתינים לעדכון: '+missing:''}</span><span>הוצאות ${nis(exp)}</span>`;
@@ -372,14 +395,14 @@ function dash(items){
       const k=num(month)-num(i.start)+1, left=i.n-k;
       plan=`<div class="bar"><i style="width:${k/i.n*100}%"></i></div><small>💳 תשלום ${k} מתוך ${i.n} · ${left?`נשארו ${left} (${nis(i.amount*left/i.n)})`:'תשלום אחרון 🎉'}</small>`;
     }
-    return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
+    return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}${est(i,month)?'<small>≈ משוער</small>':''}</div>`;
   }).join('')||'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>';
   const first=Math.min(num(month),...db.items.map(i=>num(i.start)));
   const months=[];
   for(let k=num(month);k>=first;k--) months.push(str(k));
   const sum=months.reduce((s,m)=>s+totals(m).bal,0);
   $('total').innerHTML=signed(sum,sum>=0);
-  $('history').innerHTML=months.map(m=>{
+  $('months').innerHTML=months.map(m=>{
     const t=totals(m);
     return `<button class="month" onclick="month='${m}';render();show('home')"><b>${new Date(m+'-01').toLocaleDateString('he-IL',{month:'long',year:'numeric'})}</b><span class="row"><span class="plus">הכנסות ${nis(t.inc)}</span><span class="minus">הוצאות ${nis(t.exp)}</span>${signed(t.bal,t.bal>=0)}</span></button>`;
   }).join('');
@@ -398,7 +421,7 @@ function insights(items){
   const sum=(a,m)=>a.reduce((s,i)=>s+(amt(i,m)||0),0);
   const t=totals(month), o=totals(prev), tips=[];
   const diff=(now,was)=>`${now>was?'⬆️ עלו':'⬇️ ירדו'} ב-${nis(Math.abs(now-was))} (${Math.round(Math.abs(now-was)/was*100)}%)`;
-  const missing=items.filter(i=>amt(i,month)===null);
+  const missing=items.filter(i=>pending(i,month));
   if(missing.length) tips.push('⏳ טרם עודכנו: '+missing.map(i=>esc(i.name)).join(', ')+'. התמונה חלקית.');
   if(t.inc){
     const r=Math.round(t.bal/t.inc*100);
@@ -556,7 +579,7 @@ function extras(){
       if(!i.day||amt(i,month)===undefined) continue;
       const end=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(), left=Math.min(i.day,end)-today;
       if(left>=0&&left<=5) alerts.push(['📅',`${esc(i.name)}: חיוב ${left?'בעוד '+left+' ימים':'היום'}`]);
-      else if(left<0&&amt(i,month)===null) alerts.push(['⏰',`${esc(i.name)}: תאריך החיוב עבר, עדכנו סכום`]);
+      else if(left<0&&pending(i,month)) alerts.push(['⏰',`${esc(i.name)}: תאריך החיוב עבר, עדכנו סכום`]);
     }
   }
   $('alerts').insertAdjacentHTML('beforeend',alerts.map(a=>note(...a)).join(''));
@@ -592,11 +615,12 @@ $('bform').onsubmit=e=>{
 };
 function ticker(){
   const all=[...praise(),...[...document.querySelectorAll('#coach .tip, #tips .tip')].map(e=>e.innerHTML.replace(/<div class="bar">.*?<\/div>/,' · '))];
+  all.sort((a,b)=>b.startsWith('⏳')-a.startsWith('⏳'));
   const html=all.join('   ✦   ');
   const s=document.querySelector('#ticker span');
   if(s.dataset.h===html) return;
   s.dataset.h=html;s.innerHTML=html;
-  s.style.animationDuration=Math.max(15,s.textContent.length/7)+'s';
+  s.style.animationDuration=Math.max(35,s.textContent.length/3)+'s';
 }
 function praise(){
   const t=totals(month), o=totals(str(num(month)-1)), out=[];
@@ -609,6 +633,7 @@ function praise(){
   return out.length?out:['😊 כל רישום הוא צעד לשליטה בכסף'];
 }
 function coach(items){
+  pie('pinc',items.filter(i=>i.kind=='inc').map(i=>[esc(i.name),[i]]));
   queueMicrotask(()=>{extras();ticker()});
   const f=$('filter').value, mine=a=>a.filter(s=>f=='כולם'||s.who==f);
   const sv=mine(db.savings||[]), now=sv.map(s=>[s,calc(s,month)]).filter(x=>x[1]);
@@ -689,7 +714,7 @@ function edit(id){
   resetF();editing=id;
   for(const k of ['kind','type','name','cat','who']) $(k).value=i[k];
   $('type').onchange();$('type').disabled=true;
-  $('amount').value=(i.type=='plan'?i.amount:amt(i,month))??'';
+  $('amount').value=(i.type=='plan'?i.amount:est(i,month)?null:amt(i,month))??'';
   $('n').value=i.n||'';$('day').value=i.day||'';$('cancel').hidden=false;
   document.querySelector('#add h3').textContent='✏️ עריכת '+i.name;
   $('addbox').open=true;$('add').scrollIntoView();
@@ -703,7 +728,7 @@ $('add').onsubmit=e=>{
     Object.assign(i,f);
     if(type=='once'||type=='plan'){i.amount=amount;i.n=+$('n').value||1}
     else if(raw==='') delete i.vals[month];
-    else if(amount!==amt(i,month)) i.vals[month]=amount;
+    else if(amount!==amt(i,month)||est(i,month)) i.vals[month]=amount;
   }else db.items.push({...f,id:'i'+Date.now(),type,at:Date.now(),start:month,amount,n:+$('n').value||1,vals:type=='var'&&raw?{[month]:amount}:{}});
   save();resetF();render();
 };
@@ -729,7 +754,7 @@ function renderSavings(){
     return `<div class="box"><p><b>🐷 ${esc(s.name)}</b><small>${esc(s.kind)} · ${esc(s.who)} · ${s.liq=='נזיל'?'🔓':s.liq=='לא נזיל'?'🔒':'🔐'} ${s.liq}</small></p>${info}<div class="acts"><button onclick="editS('${s.id}')">✏️ עדכון / עריכה</button><button onclick="delS('${s.id}')">🗑️ מחיקה</button></div></div>`;
   }).join('');
   $('stotal').innerHTML=`<div class="row"><div>🐷 סה״כ חסכונות</div><b>${nis(total)}</b></div><div class="row"><div>🔓 נזיל</div>${nis(liquid)}</div><div class="row"><div>🔒 לא נזיל</div>${nis(total-liquid)}</div>`;
-  $('homesave').innerHTML=$('stotal').innerHTML;
+  
 }
 function resetS(){sediting=null;$('sform').reset();$('sprev').disabled=false;$('stitle').textContent='➕ חיסכון חדש'}
 function editS(id){
@@ -765,6 +790,9 @@ render();
 show('home');
 lock();
 boot();
+function theme(){const h=new Date().getHours();document.documentElement.dataset.theme=h>=6&&h<19?'light':'dark'}
+theme();setInterval(theme,60000);
+document.addEventListener('visibilitychange',theme);
 </script>
 </body>
 </html>
