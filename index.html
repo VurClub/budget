@@ -128,6 +128,14 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
 #chips .on .av{border-color:var(--main)}
 #accounts .av{width:76px;height:76px}
 .box>.row:first-child,.box>h3+div>.row:first-child{border:0}
+#ticker{position:sticky;top:env(safe-area-inset-top);z-index:5;overflow:hidden;white-space:nowrap;direction:ltr;margin-top:8px;padding:10px 0;border-radius:14px;background:var(--main);color:#fff;font-weight:600;box-shadow:0 4px 16px #0003}
+#ticker span{display:inline-block;direction:rtl;animation:run linear infinite}
+#ticker:active span{animation-play-state:paused}
+#ticker .amt{color:#fff}
+@keyframes run{from{transform:translateX(-100%)}to{transform:translateX(min(100vw,640px))}}
+.chart{cursor:pointer;text-align:center}
+.chart:not(.open) .more{display:none}
+@media(prefers-reduced-motion:reduce){#ticker{overflow-x:auto}}
 </style>
 </head>
 <body class="locked">
@@ -142,6 +150,7 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
   <div id="pad"></div>
   <button id="lbtn" type="button" disabled>מתחבר…</button>
 </form></div>
+<div id="ticker"><span></span></div>
 <div id="top"><small id="sync"></small><button onclick="lock()" aria-label="יציאה">🔒</button></div>
 <header>
   <nav><button onclick="move(-1)">▶ הקודם</button><b id="title"></b><button onclick="move(1)">הבא ◀</button></nav>
@@ -160,18 +169,18 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
 <select id="filter" onchange="render()"></select>
 <section id="home">
   <div id="alerts"></div>
+  <details open><summary>🏆 יעדי חיסכון</summary><div id="goals"></div></details>
+  <details><summary>📏 תקציבים</summary><div id="budgets"></div></details>
   <div class="box adm"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
   <div class="box adm" id="homesave"></div>
   <div class="box"><div id="feed"></div></div>
 </section>
 <section id="history" hidden></section>
 <section id="stats" hidden>
-  <div class="box"><h3>🎯 מאמן החיסכון</h3><div id="coach"></div></div>
-  <div class="box"><h3>🥧 הוצאות לפי קטגוריה</h3><div id="pcat"></div></div>
-  <div class="box adm"><h3>💡 תובנות החודש</h3><div id="tips"></div></div>
-  <div id="detail"></div>
-  <div class="box"><h3>🐷 חסכונות לפי סוג</h3><div id="skinds"></div></div>
-  <div class="box"><h3>👨‍👩‍👦 חסכונות לפי בעלים</h3><div id="sowners"></div></div>
+  <div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>🥧 הוצאות</h3><div id="pcat"></div><div id="detail" class="more"></div></div>
+  <div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>🐷 חסכונות לפי סוג</h3><div id="skinds"></div></div>
+  <div class="box chart" onclick="if(!event.target.closest('details'))this.classList.toggle('open')"><h3>👨‍👩‍👦 חסכונות לפי בעלים</h3><div id="sowners"></div></div>
+  <div hidden><div id="coach"></div><div id="tips"></div></div>
 </section>
 <section id="savings" hidden>
   <div class="box" id="stotal"></div>
@@ -207,10 +216,19 @@ section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
   <select id="cat"></select><select id="who"></select>
   <input id="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="סכום">
   <input id="n" type="number" min="1" placeholder="מספר תשלומים" hidden>
+  <input id="day" class="wide" type="number" min="1" max="31" inputmode="numeric" placeholder="יום חיוב בחודש (לא חובה)">
   <button id="save" class="wide">💾 שמור בחודש המוצג</button>
   <button type="button" class="wide" id="cancel" onclick="resetF()" hidden>ביטול עריכה</button>
 </form>
   </details>
+<details><summary>🏆 יעד חיסכון חדש</summary><form id="gform">
+  <p><input id="gname" placeholder="שם היעד (חופשה, רכב…)" required> <input id="gtarget" type="number" min="1" inputmode="decimal" placeholder="סכום יעד" required></p>
+  <p><select id="glink"></select> <input id="gcur" type="number" min="0" inputmode="decimal" placeholder="נחסך עד כה (אם לא מקושר)"></p>
+  <p><label>תאריך יעד <input id="gdue" type="month"></label> <button>💾 שמירה</button></p>
+</form></details>
+<details><summary>📏 תקציב לקטגוריה</summary><form id="bform">
+  <select id="bcat"></select> <input id="blimit" type="number" min="0" inputmode="decimal" placeholder="תקציב חודשי (0 מוחק)" required> <button>💾 שמירה</button>
+</form></details>
 <details><summary>📸 תמונות פרופיל</summary><div id="photos"></div></details>
 <details class="adm"><summary>גיבוי ושחזור</summary>
   <p><button onclick="backup()">שמור גיבוי</button></p>
@@ -372,7 +390,7 @@ function pie(id,groups){
   const sum=d.reduce((s,x)=>s+x[1],0);
   let at=0;
   const stops=d.map((x,n)=>`${colors[n%15]} ${at}% ${at+=x[1]/sum*100}%`);
-  $(id).innerHTML=sum?`<div class="pie" style="background:conic-gradient(${stops})"><div>${nis(sum)}</div></div>`+d.map((x,n)=>`<div class="row"><div><span class="dot" style="background:${colors[n%15]}"></span>${x[0]}</div>${nis(x[1])}<small>${Math.round(x[1]/sum*100)}%</small></div>`).join(''):'<p>אין עדיין נתונים</p>';
+  $(id).innerHTML=sum?`<div class="pie" style="background:conic-gradient(${stops})"><div>${nis(sum)}</div></div><small class="hint">לחצו לפירוט</small>`+d.map((x,n)=>`<div class="row more"><div><span class="dot" style="background:${colors[n%15]}"></span>${x[0]}</div>${nis(x[1])}<small>${Math.round(x[1]/sum*100)}%</small></div>`).join(''):'<p>אין עדיין נתונים</p>';
 }
 function insights(items){
   const prev=str(num(month)-1), f=$('filter').value;
@@ -518,7 +536,80 @@ async function setPhoto(n,file){
   }catch{toast('❌','לא הצלחתי לשמור את התמונה')}
 }
 // מאמן חיסכון
+const realMonth=()=>{const d=new Date();return str(d.getFullYear()*12+d.getMonth())};
+function extras(){
+  const cfg=t=>db.items.filter(i=>i.type==t);
+  const alerts=[];
+  $('goals').innerHTML=cfg('goal').map(g=>{
+    const s=(db.savings||[]).find(x=>x.id==g.link), cur=s?(calc(s,month)?.r.bal||0):g.cur, left=Math.max(0,g.target-cur), pct=Math.min(100,Math.round(cur/g.target*100));
+    const months=g.due?num(g.due)-num(month):0;
+    return `<div class="row"><div>${esc(g.name)} · ${pct}%<div class="bar"><i style="width:${pct}%"></i></div><small>${nis(cur)} מתוך ${nis(g.target)}${!left?' · 🎉 הגעתם!':months>0?` · ${nis(Math.ceil(left/months))} בחודש עד ${g.due}`:''}</small></div><button onclick="editG('${g.id}')">✏️</button><button onclick="delG('${g.id}')">🗑️</button></div>`;
+  }).join('')||'<p>הוסיפו יעד בלשונית ״הוספה״.</p>';
+  $('budgets').innerHTML=cfg('budget').map(b=>{
+    const x=db.items.filter(i=>i.kind=='exp'&&i.cat==b.cat).reduce((s,i)=>s+(amt(i,month)||0),0), r=x/b.limit;
+    if(r>=.8) alerts.push([r>1?'🚨':'⚠️',`${b.cat}: ${r>1?'חריגה מהתקציב':'נוצל '+Math.round(r*100)+'% מהתקציב'}`]);
+    return `<div class="row"><div>${ICON[b.cat]} ${b.cat}<div class="bar"><i style="width:${Math.min(100,r*100)}%;background:${r>1?'#ff3b30':r>=.8?'#ff9500':'#34c759'}"></i></div><small>${nis(x)} מתוך ${nis(b.limit)}</small></div></div>`;
+  }).join('')||'<p>הגדירו תקציב בלשונית ״הוספה״.</p>';
+  if(month==realMonth()){
+    const today=new Date().getDate();
+    for(const i of db.items){
+      if(!i.day||amt(i,month)===undefined) continue;
+      const end=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate(), left=Math.min(i.day,end)-today;
+      if(left>=0&&left<=5) alerts.push(['📅',`${esc(i.name)}: חיוב ${left?'בעוד '+left+' ימים':'היום'}`]);
+      else if(left<0&&amt(i,month)===null) alerts.push(['⏰',`${esc(i.name)}: תאריך החיוב עבר, עדכנו סכום`]);
+    }
+  }
+  $('alerts').insertAdjacentHTML('beforeend',alerts.map(a=>note(...a)).join(''));
+  $('coach').insertAdjacentHTML('afterbegin',alerts.map(a=>`<div class="tip">${a.join(' ')}</div>`).join(''));
+  const link=$('glink').value;
+  $('glink').innerHTML='<option value="">ללא קישור לחיסכון</option>'+(db.savings||[]).map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join('');
+  $('glink').value=link;
+}
+let gid=null;
+function editG(id){
+  const g=db.items.find(x=>x.id==id);
+  gid=id;show('manage');
+  $('gform').parentElement.open=true;
+  $('gname').value=g.name;$('gtarget').value=g.target;$('glink').value=g.link;$('gcur').value=g.cur;$('gdue').value=g.due;
+}
+function delG(id){
+  if(!confirm('למחוק את היעד?')) return;
+  db.items=db.items.filter(x=>x.id!=id);save();render();
+}
+$('bcat').innerHTML=CATS.filter(c=>c!='הכנסות').map(c=>`<option value="${c}">${ICON[c]} ${c}</option>`).join('');
+// יעדים ותקציבים נשמרים עם תאריך עתידי כדי שלא ייספרו כהוצאה
+const putCfg=o=>{db.items=db.items.filter(x=>x.id!=o.id);if(!o.remove) db.items.push({...o,start:'9999-12',vals:{}});save();render()};
+$('gform').onsubmit=e=>{
+  e.preventDefault();
+  putCfg({id:gid||'g'+Date.now(),type:'goal',name:$('gname').value,target:+$('gtarget').value,link:$('glink').value,cur:+$('gcur').value,due:$('gdue').value});
+  gid=null;$('gform').reset();toast('🏆','היעד נשמר');
+};
+$('bform').onsubmit=e=>{
+  e.preventDefault();
+  const cat=$('bcat').value, limit=+$('blimit').value;
+  putCfg({id:'b'+CATS.indexOf(cat),type:'budget',name:'תקציב '+cat,cat,limit,remove:!limit});
+  $('blimit').value='';toast('📏','התקציב עודכן');
+};
+function ticker(){
+  const all=[...praise(),...[...document.querySelectorAll('#coach .tip, #tips .tip')].map(e=>e.innerHTML.replace(/<div class="bar">.*?<\/div>/,' · '))];
+  const html=all.join('   ✦   ');
+  const s=document.querySelector('#ticker span');
+  if(s.dataset.h===html) return;
+  s.dataset.h=html;s.innerHTML=html;
+  s.style.animationDuration=Math.max(15,s.textContent.length/7)+'s';
+}
+function praise(){
+  const t=totals(month), o=totals(str(num(month)-1)), out=[];
+  const items=db.items.filter(i=>amt(i,month)!==undefined);
+  if(t.inc&&t.bal>0) out.push('🌟 כל הכבוד, אתם בפלוס החודש!');
+  if(o.exp&&t.exp<o.exp) out.push('💪 יפה! ההוצאות נמוכות מחודש שעבר');
+  if(items.some(i=>i.cat=='חסכונות'&&amt(i,month)>0)) out.push('🌱 הפקדתם לחיסכון החודש, העתיד מודה לכם');
+  if(items.length&&!items.some(i=>amt(i,month)===null)) out.push('✅ כל החשבונות מעודכנים, אלופים');
+  if(items.some(i=>i.type=='plan')) out.push('🏁 כל תשלום מקרב אתכם לסיום');
+  return out.length?out:['😊 כל רישום הוא צעד לשליטה בכסף'];
+}
 function coach(items){
+  queueMicrotask(()=>{extras();ticker()});
   const f=$('filter').value, mine=a=>a.filter(s=>f=='כולם'||s.who==f);
   const sv=mine(db.savings||[]), now=sv.map(s=>[s,calc(s,month)]).filter(x=>x[1]);
   const group=key=>[...new Set(now.map(x=>x[0][key]))].map(g=>[esc(g),now.filter(x=>x[0][key]==g).reduce((a,x)=>a+x[1].r.bal,0)]);
@@ -599,14 +690,14 @@ function edit(id){
   for(const k of ['kind','type','name','cat','who']) $(k).value=i[k];
   $('type').onchange();$('type').disabled=true;
   $('amount').value=(i.type=='plan'?i.amount:amt(i,month))??'';
-  $('n').value=i.n||'';$('cancel').hidden=false;
+  $('n').value=i.n||'';$('day').value=i.day||'';$('cancel').hidden=false;
   document.querySelector('#add h3').textContent='✏️ עריכת '+i.name;
   $('addbox').open=true;$('add').scrollIntoView();
 }
 $('add').onsubmit=e=>{
   e.preventDefault();
   const type=$('type').value, raw=$('amount').value, amount=+raw;
-  const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value};
+  const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value,day:+$('day').value||0};
   if(editing){
     const i=db.items.find(x=>x.id==editing);
     Object.assign(i,f);
