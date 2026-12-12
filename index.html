@@ -5,7 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="התקציב שלי">
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <title>התקציב שלי</title>
 <style>
 :root{color-scheme:light dark;--bg:#eef3f2;--card:#fff;--ink:#14302e;--mute:#5d7471;--main:#0f6b63;--warn:#b25e00}
@@ -53,7 +52,7 @@ details>form#add,details>form#sform{box-shadow:none;background:none;padding:8px 
 .pie{width:180px;height:180px;border-radius:50%;margin:12px auto;display:grid;place-items:center}
 .pie div{width:112px;height:112px;border-radius:50%;background:var(--card);display:grid;place-content:center;text-align:center;font-weight:700}
 .dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-inline-end:6px}
-body.locked>*:not(#lock){display:none!important}
+body.locked>*:not(#lock):not(#toast){display:none!important}
 body:not(.locked)>#lock{display:none}
 body.user .private{display:none!important}
 #lock form{display:grid;gap:10px;margin-top:15vh;background:var(--card);padding:20px;border-radius:18px;text-align:center}
@@ -79,16 +78,60 @@ header{border-radius:28px;padding:20px 16px}
 #pin{text-align:center;font-size:1.6rem;letter-spacing:.4em;direction:ltr}
 #pin::placeholder{font-size:1rem;letter-spacing:0}
 #lbtn{padding:14px}
+
+:root{--bg:#f2f2f7;--card:#fff;--ink:#1c1c1e;--mute:#8e8e93;--main:#007aff;--warn:#ff9500}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#1c1c1e;--ink:#fff;--mute:#98989f}}
+body,input,select,button{font-family:-apple-system,system-ui,sans-serif}
+button{-webkit-tap-highlight-color:transparent;transition:transform .15s,background .2s}
+button:active{transform:scale(.94)}
+input,select,button{border:0;background:#78788022;border-radius:12px}
+header{background:var(--card);color:var(--ink);box-shadow:0 4px 24px #0000000f}
+header button,nav button{color:var(--main);background:#007aff18}
+#sum span:not(:empty){background:#78788014}
+#sum span:first-child{color:#28a745}#sum span:last-child{color:#ff3b30}
+.plus{color:#28a745}.minus{color:#ff3b30}
+.box,details,#add,#sform,.month{box-shadow:0 4px 24px #0000000d;border-radius:22px}
+#tabs{background:color-mix(in srgb,var(--card) 75%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);box-shadow:0 -1px #8883}
+#tabs button{color:var(--mute)}
+#tabs button.on{background:#007aff18;color:var(--main)}
+#save,#ssave{background:var(--main)}
+.ico{background:#78788018;border-radius:50%}
+.bar i{background:#34c759;transition:width .8s}
+section:not([hidden]),header{animation:up .45s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes up{from{opacity:0;transform:translateY(18px)}}
+.pie{animation:spin .8s cubic-bezier(.2,.8,.2,1)}
+@keyframes spin{from{opacity:0;transform:rotate(-120deg) scale(.7)}}
+.note{display:flex;gap:10px;align-items:center;background:var(--card);border-radius:18px;padding:12px;margin:8px 0;box-shadow:0 4px 24px #0000000d;animation:up .5s}
+#toast{position:fixed;top:calc(env(safe-area-inset-top) + 8px);left:12px;right:12px;z-index:9;pointer-events:none}
+#toast .note{box-shadow:0 10px 40px #0005}
+#lock{background:var(--bg)}
+#lock form{background:none;box-shadow:none;margin:4vh auto;padding:10px 0}
+.logo{width:84px;height:84px;margin:auto;border-radius:22px;background:var(--card);display:grid;place-items:center;font-size:2.8rem;box-shadow:0 8px 30px #0002}
+#accounts button{background:var(--card)}
+#accounts button.on{border-color:var(--main);background:#007aff14}
+#dots{display:flex;gap:16px;justify-content:center;direction:ltr;margin:6px}
+#dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink);transition:.15s}
+#dots i.on{background:var(--ink);transform:scale(1.15)}
+#pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px 24px;justify-content:center;direction:ltr}
+#pad button{height:72px;border-radius:50%;font-size:1.9rem}
+#pad button:active{background:#78788066}
+.shake{animation:shake .4s}
+@keyframes shake{25%{transform:translateX(-14px)}75%{transform:translateX(14px)}}
+#lbtn{background:none;color:var(--mute);padding:0}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
 <body class="locked">
+<div id="toast"></div>
 <div id="lock"><form id="login">
   <div class="logo">💰</div>
   <h2>התקציב שלנו</h2>
   <div id="accounts"></div>
-  <input id="email" type="email" placeholder="אימייל" autocomplete="username" required>
-  <input id="pin" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="סיסמה (6 ספרות)" autocomplete="off" required>
-  <button id="lbtn" disabled>מתחבר…</button>
+  <input id="email" type="email" placeholder="אימייל" autocomplete="username">
+  <input id="pin" type="hidden">
+  <div id="dots"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="pad"></div>
+  <button id="lbtn" type="button" disabled>מתחבר…</button>
 </form></div>
 <header>
   <nav><button onclick="move(-1)">▶ הקודם</button><b id="title"></b><button onclick="move(1)">הבא ◀</button></nav>
@@ -107,6 +150,7 @@ header{border-radius:28px;padding:20px 16px}
 </div>
 <select id="filter" onchange="render()"></select>
 <section id="home">
+  <div id="alerts"></div>
   <div class="box adm"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
   <div class="box adm" id="homesave"></div>
   <div class="box"><div id="feed"></div></div>
@@ -162,7 +206,9 @@ header{border-radius:28px;padding:20px 16px}
 </section>
 <script>
 const CATS=['דלק','רכב וביטוח','ביטוחים אחרים','חסכונות','הוצאות קבועות','הוצאות משתנות','תשלומים בחלוקה','הלוואה','ביגוד','אוכל','מקס סטוק','אוכל בחוץ','בילויים','אחר','הכנסות'];
-const ICON={'דלק':'⛽','רכב וביטוח':'🚗','ביטוחים אחרים':'🛡️','חסכונות':'🐷','הוצאות קבועות':'🏠','הוצאות משתנות':'💡','תשלומים בחלוקה':'💳','הלוואה':'🏦','ביגוד':'👕','אוכל':'🛒','מקס סטוק':'🛍️','אוכל בחוץ':'🍔','בילויים':'🎉','אחר':'📦','הכנסות':'💰'};
+const ICON={'דלק':'⛽','רכב וביטוח':'🚗','ביטוחים אחרים':'🛡️','חסכונות':'🐷','הוצאות קבועות':'📌','הוצאות משתנות':'🔄','תשלומים בחלוקה':'💳','הלוואה':'🏦','ביגוד':'👕','אוכל':'🛒','מקס סטוק':'🛍️','אוכל בחוץ':'🍔','בילויים':'🎉','אחר':'📦','הכנסות':'💰'};
+const NAMED=[['חשמל','⚡'],['מים','💧'],['גז','🔥'],['ארנונה','🏛️'],['שכירות','🔑'],['ועד','🏢'],['מעון','🧸'],['משכורת','💼'],['קצבת','👶'],['ביטוח','🛡️'],['אינטרנט','🌐'],['טלפון','📱']];
+const itemIcon=i=>NAMED.find(x=>i.name.split(' ').some(w=>w.startsWith(x[0])))?.[1]||ICON[i.cat];
 const WHO=['משותף','מתן','ספיר','מיכאל'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -197,6 +243,8 @@ function save(){
 function fail(e){alert(e.code=='permission-denied'?'אין הרשאה. בדוק את חוקי האבטחה ב-Firestore.':'שגיאת סנכרון: '+e.code)}
 function listen(){
   unsub=COLS.map(c=>F.onSnapshot(F.collection(fs,c),{includeMetadataChanges:true},snap=>{
+    const other=ready[c]&&snap.docChanges().find(d=>d.type!='removed'&&!d.doc.metadata.hasPendingWrites);
+    if(other) toast('📲',(other.type=='added'?'נוסף: ':'עודכן: ')+esc(other.doc.data().name));
     synced[c]={};
     snap.forEach(d=>synced[c][d.id]=JSON.stringify(d.data()));
     db[c]=Object.values(synced[c]).map(s=>JSON.parse(s)).sort((a,b)=>(a.at||0)-(b.at||0)||a.id.localeCompare(b.id));
@@ -244,7 +292,7 @@ function row(i){
   const field=i.type=='fixed'||i.type=='var'
     ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${v==null?'need':''}" value="${v??''}" placeholder="לעדכן" onchange="setVal('${i.id}',this.value)">`
     :`<b>${nis(v)}</b>`;
-  return `<div class="row"><div>${esc(i.name)}<small>${info}</small></div>${field}<button class="adm" aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button class="adm" aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
+  return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${info}</small></div>${field}<button class="adm" aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button class="adm" aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
 }
 function render(){
   const f=$('filter').value;
@@ -253,7 +301,7 @@ function render(){
   const inc=total(items.filter(i=>i.kind=='inc')), exp=total(items.filter(i=>i.kind=='exp'));
   const missing=items.filter(i=>amt(i,month)===null).length;
   $('title').textContent=new Date(month+'-01').toLocaleDateString('he-IL',{month:'long',year:'numeric'});
-  $('bal').textContent=nis(inc-exp);
+  countTo(inc-exp);
   $('sum').innerHTML=`<span>הכנסות ${nis(inc)}</span><span>${missing?'ממתינים לעדכון: '+missing:''}</span><span>הוצאות ${nis(exp)}</span>`;
   const open=new Set([...document.querySelectorAll('details[open]')].map(d=>d.dataset.c));
   $('list').innerHTML=CATS.map(c=>{
@@ -262,6 +310,12 @@ function render(){
   }).join('');
   dash(items);
   renderSavings();
+  const al=[], miss=items.filter(i=>amt(i,month)===null), last=items.filter(i=>i.type=='plan'&&num(month)-num(i.start)==i.n-1);
+  if(inc&&exp>inc) al.push(['🚨','חריגה: ההוצאות גבוהות מההכנסות ב-'+nis(exp-inc)]);
+  else if(inc&&exp>inc*.85) al.push(['⚠️','נוצלו '+Math.round(exp/inc*100)+'% מההכנסות החודש']);
+  if(miss.length) al.push(['🔔','ממתין לעדכון: '+miss.map(i=>esc(i.name)).join(', ')]);
+  if(last.length) al.push(['🎉','תשלום אחרון החודש: '+last.map(i=>esc(i.name)).join(', ')]);
+  $('alerts').innerHTML=al.map(a=>note(...a)).join('');
   const ex=items.filter(i=>i.kind=='exp');
   pie('pcat',CATS.map(c=>[ICON[c]+' '+c,ex.filter(i=>i.cat==c)]));
   insights(items);
@@ -286,7 +340,7 @@ function dash(items){
       const k=num(month)-num(i.start)+1, left=i.n-k;
       plan=`<div class="bar"><i style="width:${k/i.n*100}%"></i></div><small>💳 תשלום ${k} מתוך ${i.n} · ${left?`נשארו ${left} (${nis(i.amount*left/i.n)})`:'תשלום אחרון 🎉'}</small>`;
     }
-    return `<div class="row"><span class="ico">${ICON[i.cat]}</span><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
+    return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}</div>`;
   }).join('')||'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>';
   const first=Math.min(num(month),...db.items.map(i=>num(i.start)));
   const months=[];
@@ -347,7 +401,7 @@ async function hash(s){
 function lock(){
   unsub.forEach(u=>u());unsub=[];
   db={items:[],savings:[]};synced={items:{},savings:{}};ready={};
-  document.body.className='locked';$('pin').value='';
+  document.body.className='locked';$('pin').value='';dots();
   showAccounts();
   if(auth) A.signOut(auth);
 }
@@ -370,7 +424,7 @@ async function showAccounts(){
     return `<button type="button" data-e="${esc(e)}">${me?'👨':'👩'}<span>${me?'מתן':'ספיר'}</span></button>`;
   }));
   $('accounts').innerHTML=cards.length?cards.join('')+'<button type="button" data-e="">➕<span>אחר</span></button>':'';
-  $('accounts').querySelectorAll('button').forEach(b=>b.onclick=()=>{pick(b.dataset.e);(b.dataset.e?$('pin'):$('email')).focus()});
+  $('accounts').querySelectorAll('button').forEach(b=>b.onclick=()=>{pick(b.dataset.e);if(!b.dataset.e) $('email').focus()});
   const last=localStorage.getItem('budget-email');
   pick(list.includes(last)?last:list[0]||'');
 }
@@ -382,14 +436,21 @@ async function boot(){
     A=Au;F=Fi;
     auth=A.initializeAuth(app,{persistence:A.inMemoryPersistence});
     fs=F.getFirestore(app);
-    $('lbtn').disabled=false;$('lbtn').textContent='כניסה';
+    $('lbtn').disabled=false;$('lbtn').textContent='';
   }catch(e){$('lbtn').textContent='אין חיבור לאינטרנט. סגור ופתח שוב'}
 }
 $('login').onsubmit=async e=>{
   e.preventDefault();
   const email=$('email').value.trim().toLowerCase();
+  if(!email||$('pin').value.length<6||$('lbtn').disabled) return;
+  $('lbtn').disabled=true;$('lbtn').textContent='בודק…';
   try{await A.signInWithEmailAndPassword(auth,email,$('pin').value)}
-  catch(err){$('pin').value='';return alert(err.code=='auth/too-many-requests'?'יותר מדי ניסיונות, נסה מאוחר יותר':'הכניסה נכשלה: '+err.code)}
+  catch(err){
+    $('pin').value='';dots();$('lbtn').disabled=false;$('lbtn').textContent='';
+    $('dots').classList.remove('shake');void $('dots').offsetWidth;$('dots').classList.add('shake');
+    return toast('❌',err.code=='auth/too-many-requests'?'יותר מדי ניסיונות, נסה מאוחר יותר':'הכניסה נכשלה, בדוק אימייל וסיסמה');
+  }
+  $('lbtn').disabled=false;$('lbtn').textContent='';$('pin').value='';
   localStorage.setItem('budget-accounts',JSON.stringify([...new Set([...accounts(),email])]));
   localStorage.setItem('budget-email',email);
   document.body.className=await hash(email)==ADMIN?'':'user';
@@ -399,6 +460,32 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden) hiddenAt=Date.now();
   else if(hiddenAt&&Date.now()-hiddenAt>60000) lock();
 });
+const note=(icon,text)=>`<div class="note"><span>${icon}</span><div>${text}</div></div>`;
+function toast(icon,text){
+  $('toast').innerHTML=note(icon,text);
+  clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').innerHTML='',3500);
+}
+let shown=0, frame;
+function countTo(v){
+  cancelAnimationFrame(frame);
+  const from=shown, t0=performance.now();
+  const step=t=>{
+    const k=Math.max(0,Math.min(1,(t-t0)/600));
+    shown=k<1?Math.round(from+(v-from)*(1-(1-k)**3)):v;
+    $('bal').textContent=nis(shown);
+    if(k<1) frame=requestAnimationFrame(step);
+  };
+  frame=requestAnimationFrame(step);
+}
+function dots(){document.querySelectorAll('#dots i').forEach((d,n)=>d.classList.toggle('on',n<$('pin').value.length))}
+$('pad').innerHTML=[1,2,3,4,5,6,7,8,9,'',0,'⌫'].map(k=>k===''?'<span></span>':`<button type="button">${k}</button>`).join('');
+$('pad').onclick=e=>{
+  const k=e.target.closest('button')?.textContent;
+  if(!k||$('lbtn').disabled) return;
+  $('pin').value=k=='⌫'?$('pin').value.slice(0,-1):($('pin').value+k).slice(0,6);
+  dots();
+  if($('pin').value.length==6) $('login').requestSubmit();
+};
 function show(v){
   for(const s of ['home','manage','stats','savings','history']) $(s).hidden=s!=v;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v==v));
