@@ -48,6 +48,10 @@ body{padding-bottom:110px}
 #sform label{font-size:.8rem;color:var(--mute)}
 #sform input,#sform select{width:100%}
 .acts{display:flex;gap:8px;margin-top:8px}
+details>form#add,details>form#sform{box-shadow:none;background:none;padding:8px 0 0;margin:0}
+.pie{width:180px;height:180px;border-radius:50%;margin:12px auto;display:grid;place-items:center}
+.pie div{width:112px;height:112px;border-radius:50%;background:var(--card);display:grid;place-content:center;text-align:center;font-weight:700}
+.dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-inline-end:6px}
 </style>
 </head>
 <body>
@@ -66,12 +70,15 @@ body{padding-bottom:110px}
 <section id="home">
   <div class="box"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div>
   <div class="box" id="homesave"></div>
+  <details open><summary>🥧 הוצאות לפי קטגוריה</summary><div id="pcat"></div></details>
+  <details><summary>👨‍👩‍👧 הוצאות לפי פרופיל</summary><div id="pwho"></div></details>
   <div class="box"><div id="feed"></div></div>
 </section>
 <section id="history" hidden></section>
 <section id="savings" hidden>
   <div class="box" id="stotal"></div>
   <div id="slist"></div>
+  <details id="sbox"><summary>🐷 הוספה / עדכון חיסכון</summary>
   <form id="sform">
     <h3 id="stitle">➕ חיסכון חדש</h3>
     <label class="wide">שם החיסכון<input id="sname" required></label>
@@ -86,10 +93,12 @@ body{padding-bottom:110px}
     <button class="wide" id="ssave">💾 שמור לחודש המוצג</button>
     <button type="button" class="wide" onclick="resetS()">ניקוי / ביטול</button>
   </form>
+  </details>
 </section>
 <section id="manage" hidden>
 <div id="list"></div>
-<form id="add">
+<details id="addbox"><summary>➕ הוספת הוצאה / הכנסה</summary>
+  <form id="add">
   <h3>הוספה</h3>
   <select id="kind"><option value="exp">הוצאה</option><option value="inc">הכנסה</option></select>
   <select id="type">
@@ -103,14 +112,15 @@ body{padding-bottom:110px}
   <button id="save" class="wide">💾 שמור בחודש המוצג</button>
   <button type="button" class="wide" id="cancel" onclick="resetF()" hidden>ביטול עריכה</button>
 </form>
+  </details>
 <details><summary>גיבוי ושחזור</summary>
   <p><button onclick="backup()">שמור גיבוי</button></p>
   <label>שחזור מקובץ: <input type="file" accept=".json" onchange="restore(this)"></label>
 </details>
 </section>
 <script>
-const CATS=['דלק','רכב וביטוח','ביטוחים אחרים','חסכונות','הוצאות קבועות','הוצאות משתנות','תשלומים בחלוקה','הלוואה','ביגוד','אחר','הכנסות'];
-const ICON={'דלק':'⛽','רכב וביטוח':'🚗','ביטוחים אחרים':'🛡️','חסכונות':'🐷','הוצאות קבועות':'🏠','הוצאות משתנות':'💡','תשלומים בחלוקה':'💳','הלוואה':'🏦','ביגוד':'👕','אחר':'📦','הכנסות':'💰'};
+const CATS=['דלק','רכב וביטוח','ביטוחים אחרים','חסכונות','הוצאות קבועות','הוצאות משתנות','תשלומים בחלוקה','הלוואה','ביגוד','אוכל','מקס סטוק','אוכל בחוץ','בילויים','אחר','הכנסות'];
+const ICON={'דלק':'⛽','רכב וביטוח':'🚗','ביטוחים אחרים':'🛡️','חסכונות':'🐷','הוצאות קבועות':'🏠','הוצאות משתנות':'💡','תשלומים בחלוקה':'💳','הלוואה':'🏦','ביגוד':'👕','אוכל':'🛒','מקס סטוק':'🛍️','אוכל בחוץ':'🍔','בילויים':'🎉','אחר':'📦','הכנסות':'💰'};
 const WHO=['משותף','מתן','ספיר','מיכאל'];
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -191,6 +201,9 @@ function render(){
   }).join('');
   dash(items);
   renderSavings();
+  const ex=items.filter(i=>i.kind=='exp');
+  pie('pcat',CATS.map(c=>[ICON[c]+' '+c,ex.filter(i=>i.cat==c)]));
+  pie('pwho',WHO.map(w=>[w,ex.filter(i=>i.who==w)]));
 }
 function totals(m){
   const f=$('filter').value;
@@ -218,6 +231,14 @@ function dash(items){
     const t=totals(m);
     return `<button class="month" onclick="month='${m}';render();show('home')"><b>${new Date(m+'-01').toLocaleDateString('he-IL',{month:'long',year:'numeric'})}</b><span class="row"><span class="plus">הכנסות ${nis(t.inc)}</span><span class="minus">הוצאות ${nis(t.exp)}</span>${signed(t.bal,t.bal>=0)}</span></button>`;
   }).join('');
+}
+function pie(id,groups){
+  const colors=['#0f9d8a','#4c6fdb','#f2a33a','#e0567a','#8e5bd0','#3fb6e8','#7cb342','#ef6c45','#c9a227','#5c7c8a','#d45fc4','#2e7d5b','#9c6b4e','#6d79e8','#b0b84a'];
+  const d=groups.map(([name,a])=>[name,a.reduce((s,i)=>s+(amt(i,month)||0),0)]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);
+  const sum=d.reduce((s,x)=>s+x[1],0);
+  let at=0;
+  const stops=d.map((x,n)=>`${colors[n%15]} ${at}% ${at+=x[1]/sum*100}%`);
+  $(id).innerHTML=sum?`<div class="pie" style="background:conic-gradient(${stops})"><div>${nis(sum)}</div></div>`+d.map((x,n)=>`<div class="row"><div><span class="dot" style="background:${colors[n%15]}"></span>${x[0]}</div>${nis(x[1])}<small>${Math.round(x[1]/sum*100)}%</small></div>`).join(''):'<p>אין עדיין הוצאות בחודש הזה</p>';
 }
 function show(v){
   for(const s of ['home','manage','savings','history']) $(s).hidden=s!=v;
@@ -257,7 +278,7 @@ function edit(id){
   $('amount').value=(i.type=='plan'?i.amount:amt(i,month))??'';
   $('n').value=i.n||'';$('cancel').hidden=false;
   document.querySelector('#add h3').textContent='✏️ עריכת '+i.name;
-  $('add').scrollIntoView();
+  $('addbox').open=true;$('add').scrollIntoView();
 }
 $('add').onsubmit=e=>{
   e.preventDefault();
@@ -306,7 +327,7 @@ function editS(id){
   $('spart').value=r.part??c?.r.part??'';
   $('sprev').value=pk?s.rec[pk].bal:r.prev??'';$('sprev').disabled=!!pk;
   $('stitle').textContent='✏️ '+s.name+' · '+month;
-  $('sform').scrollIntoView();
+  $('sbox').open=true;$('sform').scrollIntoView();
 }
 function delS(id){
   if(!confirm('למחוק את החיסכון וכל ההיסטוריה שלו?')) return;
