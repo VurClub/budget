@@ -54,7 +54,7 @@ details>form#add,details>form#sform{box-shadow:none;background:none;padding:8px 
 .dot{display:inline-block;width:12px;height:12px;border-radius:4px;margin-inline-end:6px}
 body.locked>*:not(#lock){display:none!important}
 body:not(.locked)>#lock{display:none}
-body.user .adm{display:none!important}
+body.user .private{display:none!important}
 #lock form{display:grid;gap:10px;margin-top:15vh;background:var(--card);padding:20px;border-radius:18px;text-align:center}
 .tip{border-top:1px solid #8883;padding:10px 0}
 </style>
@@ -300,7 +300,7 @@ async function hash(s){
 function lock(){
   document.body.className='locked';
   const n=users?.list.length||0, setup=n<2;
-  $('ltitle').textContent=setup?(n?'👤 משתמש שני (תצוגה רגילה)':'👑 משתמש מנהל (שלך)'):'🔐 כניסה';
+  $('ltitle').textContent=setup?(n?'👤 משתמש שני':'👑 משתמש מנהל (שלך)'):'🔐 כניסה';
   $('uname').hidden=setup;$('newname').hidden=!setup;$('newname').required=setup;
   $('forgot').hidden=setup;$('lbtn').textContent=setup?'שמירה':'כניסה';
   if(!setup){$('uname').innerHTML=users.list.map((u,i)=>`<option value="${i}">${esc(u.name)}</option>`).join('');$('uname').value=users.last||0}
