@@ -266,6 +266,9 @@ html,body{overflow-x:clip}
 .dot2{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline:4px}
 .hbar{display:grid;grid-template-columns:110px 1fr auto 34px;gap:6px;align-items:center;font-size:.8rem;margin:7px 0;position:relative}
 .hbar i{height:9px;border-radius:6px;background:linear-gradient(90deg,#19b88a,#f0c96a)}.hbar small{text-align:end}
+.fhead{display:flex;justify-content:space-between;align-items:center}
+#fbtn{padding:6px 12px;border-radius:14px;font-size:.85rem}#fbtn.on{background:var(--main);color:#fff}
+#fpanel{margin:6px 0}#fpanel select{width:100%}
 </style>
 </head>
 <body class="locked">
@@ -304,6 +307,7 @@ html,body{overflow-x:clip}
   <select id="cat"></select><select id="who"></select>
   <input id="amount" type="number" step="0.01" min="0" inputmode="decimal" placeholder="סכום">
   <input id="n" type="number" min="1" placeholder="מספר תשלומים" hidden>
+  <label class="wide">📅 תאריך ההוצאה (נרשם אוטומטית, אפשר לשנות)<input id="idate" type="date" style="width:100%"></label>
   <input id="day" class="wide" type="number" min="1" max="31" inputmode="numeric" placeholder="יום חיוב בחודש (לא חובה)">
   <label class="wide private chk"><input type="checkbox" id="priv" style="width:auto"> 🕶️ פרטי, רק אני רואה</label>
   <button id="save" class="wide">💾 שמור בחודש המוצג</button>
@@ -328,7 +332,9 @@ html,body{overflow-x:clip}
   
   
   
-  <h4 class="title">תנועות החודש</h4>
+  <div class="fhead"><h4 class="title">תנועות החודש</h4><button id="fbtn" onclick="$('fpanel').hidden=!$('fpanel').hidden">🔍 סינון</button></div>
+  <div id="fpanel" hidden><select id="fcat" onchange="catF=this.value;render()"></select></div>
+  <div id="fsum"></div>
   <div class="box"><div id="feed"></div></div>
 </section>
 <section id="history" hidden><div class="box adm"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div><div id="months"></div></section>
@@ -499,7 +505,7 @@ function row(i){
   const field=i.type=='fixed'||i.type=='var'
     ?`<input type="number" step="0.01" min="0" inputmode="decimal" class="${pending(i,month)?'need':''}" value="${pending(i,month)?'':v}" placeholder="${v==null?'לעדכן':'≈ '+v}" onchange="setVal('${i.id}',this.value)">`
     :`<b>${nis(v)}</b>`;
-  return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${info}</small></div>${field}${est(i,month)?`<button aria-label="אישור הסכום המשוער" onclick="setVal('${i.id}',${v})">✔️</button>`:''}<button class="adm" aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button class="adm" aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
+  return `<div class="row"><span class="ico">${itemIcon(i)}</span><div>${esc(i.name)}<small>${info}${dateOf(i)&&i.type=='once'?' · 📅 '+fmtD(dateOf(i)):''}</small></div>${field}${est(i,month)?`<button aria-label="אישור הסכום המשוער" onclick="setVal('${i.id}',${v})">✔️</button>`:''}<button class="adm" aria-label="עריכה" onclick="edit('${i.id}')">✏️</button><button class="adm" aria-label="מחיקה" onclick="del('${i.id}')">🗑️</button></div>`;
 }
 function render(){
   const f=$('filter').value;
@@ -542,17 +548,31 @@ function totals(m){
   return {inc,exp,bal:inc-exp};
 }
 const signed=(v,plus)=>`<span class="amt ${plus?'plus':'minus'}">${plus?'+':'−'}${nis(Math.abs(v))}</span>`;
+let catF='';
+$('fcat').innerHTML='<option value="">כל הקטגוריות</option>'+CATS.map(c=>`<option value="${c}">${ICON[c]} ${c}</option>`).join('');
+const pad2=n=>String(n).padStart(2,'0');
+const todayISO=()=>{const d=new Date();return d.getFullYear()+'-'+pad2(d.getMonth()+1)+'-'+pad2(d.getDate())};
+const fmtD=s=>{const[y,m,d]=s.split('-');return `${+d}.${+m}.${y}`};
+// תאריך ההוצאה: זה שנרשם בעת ההוספה, ולרשומות ישנות מועד ההזנה
+const dateOf=i=>i.date||(i.at?new Date(i.at-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10):'');
 function dash(items){
+  const all=items;
+  items=items.filter(i=>!catF||i.cat==catF);
+  $('fbtn').classList.toggle('on',!!catF);
+  $('fbtn').textContent=catF?'🔍 '+ICON[catF]+' '+catF+' ✕':'🔍 סינון';
+  $('fbtn').onclick=catF?()=>{catF='';$('fcat').value='';$('fpanel').hidden=true;render()}:()=>{$('fpanel').hidden=!$('fpanel').hidden};
+  $('fsum').innerHTML=catF?`<small>${items.length} רשומות · סה״כ ${nis(Math.round(items.reduce((s,i)=>s+(amt(i,month)||0),0)))}</small>`:'';
   $('feed').innerHTML=[...items].reverse().map(i=>{
     const v=amt(i,month);
-    const date=i.at&&i.type=='once'?' · '+new Date(i.at).toLocaleDateString('he-IL'):'';
+    const d0=dateOf(i), vd=i.vd?.[month];
+    const date=i.type=='once'&&d0?' · 📅 '+fmtD(d0):(vd?' · עודכן '+fmtD(vd):(i.type=='plan'&&d0?' · החל '+fmtD(d0):''));
     let plan='';
     if(i.type=='plan'){
       const k=num(month)-num(i.start)+1, left=i.n-k;
       plan=`<div class="bar"><i style="width:${k/i.n*100}%"></i></div><small>💳 תשלום ${k} מתוך ${i.n} · ${left?`נשארו ${left} (${nis(i.amount*left/i.n)})`:'תשלום אחרון 🎉'}</small>`;
     }
     return `<div class="row"><span class="ico" style="--h:${CATS.indexOf(i.cat)*47%360}">${itemIcon(i)}</span><div>${i.p?'🕶️ ':''}${esc(i.name)}<small>${i.cat} · ${esc(i.who)}${date}</small>${plan}</div>${v==null?'<small>ממתין לעדכון</small>':signed(v,i.kind=='inc')}${est(i,month)?'<small>≈ משוער</small>':''}</div>`;
-  }).join('')||'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>';
+  }).join('')||(catF?'<p>אין רשומות בקטגוריה הזו בחודש הזה.</p>':'<p>אין נתונים בחודש הזה. הוסף ב״הוספה ועדכון״.</p>');
   const first=Math.min(num(month),...db.items.map(i=>num(i.start)));
   const months=[];
   for(let k=num(month);k>=first;k--) months.push(str(k));
@@ -841,6 +861,7 @@ function coach(items){
 let cur=null;
 function openSheet(c){
   cur=c;
+  if(!$('idate').value) $('idate').value=todayISO();
   if(!editing){$('cat').value=c;$('kind').value=c=='הכנסות'?'inc':'exp'}
   $('shtitle').textContent=ICON[c]+' '+c;
   $('sheet').hidden=false;render();
@@ -1018,7 +1039,7 @@ function show(v){
 function move(d){resetF();resetS();month=str(num(month)+d);render()}
 function setVal(id,v){
   const i=db.items.find(x=>x.id==id);
-  if(v==='') delete i.vals[month]; else i.vals[month]=+v;
+  if(v==='') delete i.vals[month]; else {i.vals[month]=+v;(i.vd??={})[month]=todayISO()}
   save();render();
 }
 function del(id){
@@ -1037,6 +1058,7 @@ $('kind').onchange=()=>{$('cat').value=$('kind').value=='inc'?'הכנסות':CAT
 let editing=null, sediting=null;
 function resetF(){
   editing=null;$('add').reset();$('type').disabled=false;$('type').onchange();
+  $('idate').value=todayISO();
   $('cancel').hidden=true;document.querySelector('#add h3').textContent='הוספה';
 }
 function edit(id){
@@ -1046,7 +1068,7 @@ function edit(id){
   for(const k of ['kind','type','name','cat','who']) $(k).value=i[k];
   $('type').onchange();$('type').disabled=true;
   $('amount').value=(i.type=='plan'?i.amount:est(i,month)?null:amt(i,month))??'';
-  $('n').value=i.n||'';$('day').value=i.day||'';$('icon').value=i.icon||'';$('priv').checked=!!i.p;$('cancel').hidden=false;
+  $('n').value=i.n||'';$('day').value=i.day||'';$('icon').value=i.icon||'';$('priv').checked=!!i.p;$('idate').value=dateOf(i)||todayISO();$('cancel').hidden=false;
   document.querySelector('#add h3').textContent='✏️ עריכת '+i.name;
   openSheet(i.cat);
 }
@@ -1056,11 +1078,11 @@ $('add').onsubmit=e=>{
   const f={name:$('name').value,kind:$('kind').value,cat:$('cat').value,who:$('who').value,icon:$('icon').value.trim(),day:+$('day').value||0,p:$('priv').checked};
   if(editing){
     const i=db.items.find(x=>x.id==editing);
-    Object.assign(i,f);
+    Object.assign(i,f,{date:$('idate').value||i.date});
     if(type=='once'||type=='plan'){i.amount=amount;i.n=+$('n').value||1}
     else if(raw==='') delete i.vals[month];
-    else if(amount!==amt(i,month)||est(i,month)) i.vals[month]=amount;
-  }else db.items.push({...f,id:'i'+Date.now(),type,at:Date.now(),start:month,amount,n:+$('n').value||1,vals:type=='var'&&raw?{[month]:amount}:{}});
+    else if(amount!==amt(i,month)||est(i,month)){i.vals[month]=amount;(i.vd??={})[month]=todayISO()}
+  }else db.items.push({...f,id:'i'+Date.now(),type,at:Date.now(),date:$('idate').value||todayISO(),vd:type=='var'&&raw?{[month]:todayISO()}:undefined,start:month,amount,n:+$('n').value||1,vals:type=='var'&&raw?{[month]:amount}:{}});
   save();closeSheet();render();toast('✅','נשמר');
 };
 const lastKey=(s,m,strict)=>Object.keys(s.rec).filter(k=>strict?k<m:k<=m).sort().pop();
