@@ -269,6 +269,9 @@ html,body{overflow-x:clip}
 .fhead{display:flex;justify-content:space-between;align-items:center}
 #fbtn{padding:6px 12px;border-radius:14px;font-size:.85rem}#fbtn.on{background:var(--main);color:#fff}
 #fpanel{margin:6px 0}#fpanel select{width:100%}
+.t27 .car td:not(:first-child){color:var(--mute);font-style:italic}
+.t27 .bal td:first-child{font-weight:400}
+.sumbox{margin-top:8px}
 </style>
 </head>
 <body class="locked">
@@ -334,8 +337,8 @@ html,body{overflow-x:clip}
   
   <div class="fhead"><h4 class="title">תנועות החודש</h4><button id="fbtn" onclick="$('fpanel').hidden=!$('fpanel').hidden">🔍 סינון</button></div>
   <div id="fpanel" hidden><select id="fcat" onchange="catF=this.value;render()"></select></div>
-  <div id="fsum"></div>
   <div class="box"><div id="feed"></div></div>
+  <div id="fsum"></div>
 </section>
 <section id="history" hidden><div class="box adm"><div class="row"><div>יתרה מצטברת<small>מתחילת הרישום עד החודש המוצג</small></div><b id="total" class="amt"></b></div></div><div id="months"></div></section>
 <section id="stats" hidden>
@@ -561,7 +564,10 @@ function dash(items){
   $('fbtn').classList.toggle('on',!!catF);
   $('fbtn').textContent=catF?'🔍 '+ICON[catF]+' '+catF+' ✕':'🔍 סינון';
   $('fbtn').onclick=catF?()=>{catF='';$('fcat').value='';$('fpanel').hidden=true;render()}:()=>{$('fpanel').hidden=!$('fpanel').hidden};
-  $('fsum').innerHTML=catF?`<small>${items.length} רשומות · סה״כ ${nis(Math.round(items.reduce((s,i)=>s+(amt(i,month)||0),0)))}</small>`:'';
+  {
+    const tot=items.reduce((s,i)=>s+(amt(i,month)||0),0), allExp=all.filter(i=>i.kind=='exp').reduce((s,i)=>s+(amt(i,month)||0),0), inc=catF=='הכנסות';
+    $('fsum').innerHTML=catF?`<div class="box sumbox"><div class="row"><div>סה״כ ${ICON[catF]} ${catF}<small>${items.length} רשומות${!inc&&allExp?' · '+Math.round(tot/allExp*100)+'% מהוצאות החודש':''}</small></div>${signed(Math.round(tot),inc)}</div></div>`:'';
+  }
   $('feed').innerHTML=[...items].reverse().map(i=>{
     const v=amt(i,month);
     const d0=dateOf(i), vd=i.vd?.[month];
@@ -910,7 +916,7 @@ const L27=[['💼 הכנסות',[['m_net','מתן נטו חודשי'],['bonus_pc
 ['🚗 רכב ושנתיות',[['infl','עליית מחיר בחידוש %',1],['comp','ביטוח חובה (אוג׳)'],['third','צד ג׳ (אוג׳)'],['lic','רישיון (דצמ׳)'],['test','טסט'],['test_m','חודש טסט'],['serv','טיפול (אחד בשנה)'],['serv_m','חודש טיפול'],['inst','צד ג׳ נוכחי, תשלום'],['inst_n','מספר תשלומים'],['gift','מתנת יום הולדת'],['anniv','מתנת יום נישואין']]],
 ['🐷 חיסכון ויעדים',[['gemel','גמל להשקעה'],['emg','קרן חירום'],['vac','יעד חופשה'],['vac_m','חודש חופשה']]]];
 const M27=['ינו','פבר','מרץ','אפר','מאי','יונ','יול','אוג','ספט','אוק','נוב','דצמ'];
-function calc27(a){
+function calc27(a,open={}){
   const m12=Array.from({length:12},(_,i)=>i+1), prop=179/365;
   const r={inc:[],fixed:[],vari:[],ann:[],sav:[],free:[],carOut:[],carBal:[],vacBal:[],rsu:[]};
   for(const m of m12){
@@ -922,8 +928,8 @@ function calc27(a){
     r.rsu.push((m==7?a.rsu1:m==10?a.rsuq:0)*a.px*a.usd);
   }
   let cum=0;
-  r.carDep=Math.ceil(Math.max(...r.carOut.map((o,i)=>(cum+=o)/(i+1))));
-  let cb=0,vb=0;
+  r.carDep=Math.ceil(Math.max(0,...r.carOut.map((o,i)=>(cum+=o-(i?0:(open.car||0)))/(i+1))));
+  let cb=open.car||0,vb=open.vac||0;
   m12.forEach((m,i)=>{
     r.sav.push(a.gemel+a.emg+r.carDep+a.vac/12);
     r.free.push(r.inc[i]-r.fixed[i]-r.vari[i]-r.ann[i]-r.sav[i]);
@@ -981,7 +987,9 @@ function stacked(r){
 const rag=pc=>Math.abs(pc)<=5?'#19b88a':Math.abs(pc)<=10?'#f0a84a':'#ff5d5d';
 function render27(){
   const doc=b27doc(); if(!doc) return;
-  const a={...B27D,...doc.a}, r=calc27(a), sum=x=>x.reduce((s,v)=>s+v,0), f=v=>Math.round(v).toLocaleString('he-IL');
+  const bal=w=>{const s=(db.savings||[]).find(x=>x.name.includes(w));const c=s&&calc(s,month);return c?c.r.bal:0};
+  const open={car:bal('רכב'),vac:bal('חופשה')};
+  const a={...B27D,...doc.a}, r=calc27(a,open), sum=x=>x.reduce((s,v)=>s+v,0), f=v=>Math.round(v).toLocaleString('he-IL');
   const exp=r.fixed.map((v,n)=>v+r.vari[n]+r.ann[n]);
   const income=sum(r.inc), saved=sum(r.sav), free=sum(r.free), spend=sum(exp);
   let cum=0; const cu=r.free.map(v=>cum+=v), cmax=Math.max(...cu,1);
@@ -996,7 +1004,7 @@ function render27(){
   const bva=(l,bv,av,good)=>{const d=av-bv, pc=bv?d/bv*100:0, bad=(d*good)<0;
     return `<tr><td>${l}</td><td>${f(bv)}</td><td>${f(av)}</td><td style="color:${bad?rag(pc):C27.inc}">${d>=0?'+':'−'}${f(Math.abs(d))}</td><td><i class="dot2" style="background:${bad?rag(pc):C27.inc}"></i>${Math.abs(Math.round(pc))}%</td></tr>`};
   // ---- הוצאות גדולות לשנה ----
-  const lines=[['שכירות',a.rent*12],['מעון',a.maon*11],['סופר',a.groc*12],['הלוואה',a.loan*12],['ארנונה',a.arnona*12],['דלק',a.fuel*12],['חשמל',a.elec*12],['רכב (ביטוח, רישיון, טסט, טיפול)',sum(r.carOut)],['קופת חולים',a.kh*12],['אוכל בחוץ',a.eat*12],['ביגוד',a.cloth*12],['מתנות ואירועים',a.gift*3+a.anniv],['מים וגז',(a.water+a.gas)*6]].sort((x,y)=>y[1]-x[1]).slice(0,8);
+  const lines=[['שכירות',a.rent*12],['מעון',a.maon*11],['סופר',a.groc*12],['הלוואה',a.loan*12],['ארנונה',a.arnona*12],['דלק',a.fuel*12],['חשמל',a.elec*12],['רכב: ביטוח, רישיון, טסט, טיפול (מהקרן)',sum(r.carOut)],['קופת חולים',a.kh*12],['אוכל בחוץ',a.eat*12],['ביגוד',a.cloth*12],['מתנות ואירועים',a.gift*3+a.anniv],['מים וגז',(a.water+a.gas)*6]].sort((x,y)=>y[1]-x[1]).slice(0,8);
   const lmax=lines[0][1];
   // ---- חסכונות מול יעד ----
   const tg=[['חירום',a.emg_o+12*a.emg],['רכב',r.carBal[11]],['חופשה',a.vac],['גמל להשקעה',a.gemel_o+12*a.gemel]];
@@ -1024,7 +1032,7 @@ function render27(){
     <div class="tip">🎁 הבונוס במרץ הוא ${nis(Math.round(bonus))} נטו, ${Math.round(bonus/free*100)}% מהפנוי השנתי</div></div>
   <div class="box"><h3>🐷 החסכונות שלנו</h3>${sv.map(({s,c})=>{const t=tg.find(([k])=>s.name.includes(k)&&(k!='גמל להשקעה'||!/חירום|רכב|חופשה/.test(s.name)));const pct=t?Math.min(100,Math.round(c.r.bal/t[1]*100)):0;return `<div class="row"><div>${esc(s.name)}${t?`<div class="bar"><i style="width:${pct}%"></i></div><small>יעד סוף 2027: ${nis(Math.round(t[1]))}</small>`:''}</div><b class="amt">${nis(c.r.bal)}</b></div>`}).join('')||'<p>אין עדיין יתרות.</p>'}
   ${missing.length?`<small>עוד לא קיימים בטאב חסכונות: ${missing.join(', ')}</small>`:''}</div>
-  <div class="box" style="overflow-x:auto"><h3>🗓️ פירוט חודשי</h3><table class="t27"><tr><th></th>${M27.map(m=>`<th>${m}</th>`).join('')}<th>שנתי</th></tr>${[['💰 הכנסות',r.inc,'plus'],['📌 קבועות',r.fixed],['🔄 משתנות',r.vari],['📅 שנתיות',r.ann],['🐷 חיסכון',r.sav],['✅ פנוי',r.free,'plus'],['🚗 יתרת קרן רכב',r.carBal],['🏖️ יתרת קרן חופשה',r.vacBal],['📈 RSU ברוטו',r.rsu]].map(([l,x,c])=>`<tr class="${c||''}"><td>${l}</td>${x.map(v=>`<td>${f(v)}</td>`).join('')}<td><b>${/יתרת/.test(l)?'':f(sum(x))}</b></td></tr>`).join('')}</table></div>
+  <div class="box" style="overflow-x:auto"><h3>🗓️ פירוט חודשי</h3><table class="t27"><tr><th></th>${M27.map(m=>`<th>${m}</th>`).join('')}<th>שנתי</th></tr>${[['💰 הכנסות',r.inc,'plus'],['📌 קבועות',r.fixed],['🔄 משתנות',r.vari],['📅 שנתיות במזומן (מתנות, צד ג׳ נוכחי)',r.ann],['🐷 הפקדות (כולל קרנות רכב וחופשה)',r.sav],['✅ פנוי החודש',r.free,'plus'],['🧮 פנוי מצטבר',cu,'plus bal'],['🚗 שנתיות רכב: משולם מקרן הרכב',r.carOut,'car'],['🚗 יתרת קרן רכב',r.carBal,'bal'],['🏖️ יתרת קרן חופשה',r.vacBal,'bal'],['📈 RSU ברוטו',r.rsu]].map(([l,x,c])=>`<tr class="${c||''}"><td>${l}</td>${x.map(v=>`<td>${f(v)}</td>`).join('')}<td><b>${/יתרת|מצטבר/.test(l)?'':f(sum(x))}</b></td></tr>`).join('')}</table><small>שנתיות הרכב (ביטוח חובה וצד ג׳ באוגוסט, רישיון בדצמבר, טסט וטיפול) משולמות מקרן הרכב, ולכן אינן מקטינות את הפנוי. ההפקדה החודשית אליה כבר מופחתת בשורת ההפקדות.${open.car?` יתרת הפתיחה של הקרן: ${nis(Math.round(open.car))}.`:''}</small></div>
   <div class="private"><details><summary>⚙️ הנחות התקציב</summary><p><button onclick="sync27()">🔄 עדכן הנחות לפי הנתונים בפועל</button></p>${L27.map(([t,fs])=>`<h4>${t}</h4>`+fs.map(([k,l,pc])=>`<div class="row"><div>${l}</div><input type="number" step="any" inputmode="decimal" style="width:100px" value="${pc?Math.round(a[k]*1000)/10:a[k]}" onchange="set27('${k}',${pc?'this.value/100':'this.value'})"></div>`).join('')).join('')}</details></div>
   <small>סופר, אוכל בחוץ וביגוד כלולים בתקציב (3,000, 500, 500 בחודש). RSU הוא הון ולא נכנס לתזרים, ומס יחול רק במשיכה. הקרנות בתקציב ללא תשואה.</small>`;
 }
