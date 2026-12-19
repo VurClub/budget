@@ -275,7 +275,7 @@ html,body{overflow-x:clip}
   <button id="lbtn" type="button" disabled>מתחבר…</button>
 </form></div>
 <div id="ticker" role="button" tabindex="0" aria-label="פתיחת מרכז ההתראות"><span></span></div>
-<div id="top"><small id="sync"></small><button id="eye" class="private" style="width:auto;padding:0 14px;margin-inline-start:auto;margin-inline-end:8px" onclick="togglePrivate()"></button><button id="b27btn" class="private" onclick="open27()" aria-label="תקציב 2027">📘</button><button onclick="lock()" aria-label="יציאה">🔒</button></div>
+<div id="top"><small id="sync"></small><button id="eye" class="private" style="width:auto;padding:0 14px;margin-inline-start:auto;margin-inline-end:8px" onclick="togglePrivate()"></button><button id="b27btn" onclick="open27()" aria-label="תקציב 2027">📘</button><button onclick="lock()" aria-label="יציאה">🔒</button></div>
 <header>
   <nav><button aria-label="חודש קודם" onclick="move(-1)"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button><b id="title"></b><button aria-label="חודש הבא" onclick="move(1)"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button></nav>
   <div id="bal"></div>
@@ -874,7 +874,7 @@ swipe($('ticker'),1,openNC,true);
 swipe($('nchandle'),-1,closeNC,true);
 $('ticker').onkeydown=e=>{if(e.key=='Enter') openNC()};
 // ---------- תקציב 2027 (פרטי, נשמר באוסף הפרטי של המנהל) ----------
-const B27D={m_net:12585,bonus_pct:.06,base:166000,bonus_net:.75,w_net:6416,child:115,usd:3.6,px:10.8,rsu1:626,rsuq:183,rent:4500,vaad:266,arnona:700,elec:450,water:215,gas:70,kh:320,net:154,tel:120,maon:2416,kid:74,loan:448,fuel:800,groc:0,eat:0,cloth:0,misc:0,infl:.05,comp:2000,third:1700,lic:1211,test:200,test_m:3,serv:1250,serv_m:3,inst:200,inst_n:4,gift:300,anniv:400,gemel:500,emg:250,vac:10000,vac_m:7};
+const B27D={m_net:12585,bonus_pct:.06,base:166000,bonus_net:.75,w_net:6416,child:115,usd:3.6,px:10.8,rsu1:626,rsuq:183,rent:4500,vaad:266,arnona:700,elec:450,water:215,gas:70,kh:320,net:154,tel:120,maon:2416,kid:74,loan:448,fuel:800,groc:3000,eat:500,cloth:500,misc:0,emg_o:1000,gemel_o:5500,infl:.05,comp:2000,third:1700,lic:1211,test:200,test_m:3,serv:1250,serv_m:3,inst:200,inst_n:4,gift:300,anniv:400,gemel:500,emg:250,vac:10000,vac_m:7};
 const L27=[['💼 הכנסות',[['m_net','מתן נטו חודשי'],['bonus_pct','בונוס שנתי %',1],['base','שכר בסיס שנתי'],['bonus_net','בונוס נטו אחרי מס %',1],['w_net','אשתך נטו'],['child','קצבת ילדים']]],
 ['📈 RSU (שווי, לא מזומן)',[['usd','שער דולר'],['px','מחיר מניה $'],['rsu1','מניות 01.07.27'],['rsuq','מניות לרבעון']]],
 ['📌 קבועות',[['rent','שכירות'],['vaad','ועד'],['arnona','ארנונה'],['kh','קופת חולים'],['net','אינטרנט וטלוויזיה'],['tel','טלפון'],['kid','ביטוח לילד'],['loan','הלוואה'],['maon','מעון (בלי אוגוסט)']]],
@@ -904,33 +904,63 @@ function calc27(a){
   });
   return r;
 }
+const b27doc=()=>db.items.find(x=>x.id=='b27s');
 function open27(){
-  if(!showP) return toast('🙈','הפעילו קודם "כולל פרטי"');
-  if(!db.items.some(i=>i.id=='b27')){
-    db.items.push({id:'b27',type:'budget27',name:'תקציב 2027',cat:'אחר',kind:'exp',who:'משותף',p:true,start:'9999-12',vals:{},a:{...B27D}});
+  if(!b27doc()){
+    const old=db.items.find(x=>x.id=='b27'), a={...B27D,...(old?.a||{})};
+    for(const k of ['groc','eat','cloth']) if(!a[k]) a[k]=B27D[k];
+    db.items=db.items.filter(x=>x.id!='b27');
+    db.items.push({id:'b27s',type:'budget27',name:'תקציב 2027',cat:'אחר',kind:'exp',who:'משותף',start:'9999-12',vals:{},a});
     save();
   }
   $('b27').hidden=false;render27();
 }
-function set27(k,v){
-  const i=db.items.find(x=>x.id=='b27');
-  i.a={...B27D,...i.a,[k]:+v};save();render27();
+function set27(k,v){const i=b27doc();i.a={...B27D,...i.a,[k]:+v};save();render27()}
+// מעדכן הנחות לפי הסכומים בפועל בחודש המוצג
+const MAP27={rent:'שכירות',vaad:'ועד',arnona:'ארנונה',kh:'קופת חולים',net:'אינטרנט',tel:'טלפון',kid:'ביטוח בריאות',loan:'הלוואה',maon:'מעון',elec:'חשמל',fuel:'דלק',m_net:'משכורת',child:'קצבת'};
+function sync27(){
+  if(!confirm('לעדכן את ההנחות לפי הסכומים שהוזנו בחודש המוצג?')) return;
+  const i=b27doc(), a={...B27D,...i.a}; let n=0;
+  for(const [k,w] of Object.entries(MAP27)){
+    const it=db.items.find(x=>x.type!='budget27'&&x.name.includes(w)&&(k=='child'||k=='m_net'?x.kind=='inc':x.kind=='exp')&&amt(x,month)>0);
+    if(it&&amt(it,month)!=a[k]){a[k]=amt(it,month);n++}
+  }
+  i.a=a;save();render27();toast('🔄',n?`עודכנו ${n} הנחות`:'אין שינוי');
+}
+function act27(m){
+  let inc=0,exp=0,sav=0;
+  for(const i of db.items){const v=amt(i,m);if(!v) continue;if(i.kind=='inc') inc+=v;else if(i.cat=='חסכונות') sav+=v;else exp+=v}
+  return {inc,exp,sav};
 }
 function render27(){
-  const i=db.items.find(x=>x.id=='b27'); if(!i) return;
-  const a={...B27D,...i.a}, r=calc27(a), sum=x=>x.reduce((s,v)=>s+v,0), f=v=>Math.round(v).toLocaleString('he-IL');
-  const income=sum(r.inc), saved=sum(r.sav), free=sum(r.free), max=Math.max(...r.free.map(Math.abs));
-  const rows=[['💰 הכנסות',r.inc,'plus'],['📌 קבועות',r.fixed],['🔄 משתנות',r.vari],['📅 שנתיות ומתנות',r.ann],['🐷 חיסכון והפקדות',r.sav],['✅ פנוי',r.free,'plus'],['🚗 יתרת קרן רכב',r.carBal],['🏖️ יתרת קרן חופשה',r.vacBal],['📈 RSU (שווי ברוטו)',r.rsu]];
+  const doc=b27doc(); if(!doc) return;
+  const a={...B27D,...doc.a}, r=calc27(a), sum=x=>x.reduce((s,v)=>s+v,0), f=v=>Math.round(v).toLocaleString('he-IL');
+  const exp=r.fixed.map((v,n)=>v+r.vari[n]+r.ann[n]), out=exp.map((v,n)=>v+r.sav[n]);
+  const income=sum(r.inc), saved=sum(r.sav), free=sum(r.free), top=Math.max(...r.inc,...out);
+  let cum=0; const cu=r.free.map(v=>cum+=v), cmax=Math.max(...cu)||1;
+  const line=cu.map((v,n)=>`${n*28+10},${70-v/cmax*60}`).join(' ');
+  const groups=[['📌 קבועות',r.fixed],['🔄 משתנות',r.vari],['📅 שנתיות ומתנות',r.ann],['🐷 חיסכון והפקדות',r.sav],['✅ פנוי',r.free]];
+  const rows=[['💰 הכנסות',r.inc,'plus'],...groups.map(g=>[...g,g[0].includes('פנוי')?'plus':'']),['🚗 יתרת קרן רכב',r.carBal],['🏖️ יתרת קרן חופשה',r.vacBal],['📈 RSU ברוטו',r.rsu]];
+  const now=act27(month), plan={inc:income/12,exp:sum(exp)/12,sav:saved/12};
+  const cmp=(l,x,y,good)=>`<div class="row"><div>${l}</div><span class="amt">${nis(Math.round(x))}</span><span class="amt ${(x-y)*good>=0?'plus':'minus'}">${y?(x>=y?'+':'−')+nis(Math.abs(Math.round(x-y))):''}</span></div>`;
+  const sv=(db.savings||[]).map(s=>({s,c:calc(s,month)}));
+  const tg=[['חירום',a.emg_o+12*a.emg],['רכב',r.carBal[11]],['חופשה',a.vac],['גמל להשקעה',a.gemel_o+12*a.gemel]];
+  const missing=tg.filter(([k])=>!sv.some(x=>x.s.name.includes(k))&&k!='גמל להשקעה').map(t=>t[0]);
   $('b27body').innerHTML=`
-  <div class="box"><div class="row"><div>פנוי בשנה<small>לפני סופר, אוכל בחוץ וביגוד שטרם הוזנו</small></div><b class="amt plus" style="font-size:1.6rem">${nis(Math.round(free))}</b></div>
+  <div class="box"><div class="row"><div>פנוי בשנה<small>לפני סופר, אוכל בחוץ וביגוד שטרם הוזנו בפועל</small></div><b class="amt plus" style="font-size:1.6rem">${nis(Math.round(free))}</b></div>
   <div class="row"><div>ממוצע פנוי בחודש</div><b class="amt">${nis(Math.round(free/12))}</b></div>
-  <div class="row"><div>שיעור חיסכון מההכנסה</div><b class="amt">${Math.round(saved/income*100)}%</b></div>
-  <div class="row"><div>הפקדה חודשית לקרן רכב</div><b class="amt">${nis(r.carDep)}</b></div></div>
-  <div class="box"><h3>פנוי לפי חודש</h3><div style="display:flex;gap:4px;align-items:flex-end;height:90px;direction:rtl">${r.free.map((v,n)=>`<div style="flex:1;text-align:center;font-size:.6rem"><div style="height:${Math.max(3,Math.abs(v)/max*70)}px;border-radius:5px;background:${v>=0?'var(--main)':'#ff5d5d'}"></div>${M27[n]}</div>`).join('')}</div></div>
-  <div class="box" style="overflow-x:auto"><table class="t27"><tr><th></th>${M27.map(m=>`<th>${m}</th>`).join('')}<th>שנתי</th></tr>
-  ${rows.map(([l,x,c])=>`<tr class="${c||''}"><td>${l}</td>${x.map(v=>`<td>${f(v)}</td>`).join('')}<td><b>${/יתרת/.test(l)?'':f(sum(x))}</b></td></tr>`).join('')}</table></div>
-  ${L27.map(([t,fs])=>`<details><summary>${t}</summary>${fs.map(([k,l,pc])=>`<div class="row"><div>${l}</div><input type="number" step="any" inputmode="decimal" style="width:100px" value="${pc?Math.round(a[k]*1000)/10:a[k]}" onchange="set27('${k}',${pc?'this.value/100':'this.value'})"></div>`).join('')}</details>`).join('')}
-  <small>סופר, אוכל בחוץ וביגוד מחכים לפלט האשראי. RSU הוא הון ולא נכנס לתזרים, ומס יחול רק במשיכה. הקרנות לא כוללות תשואה.</small>`;
+  <div class="row"><div>שיעור חיסכון מההכנסה</div><b class="amt">${Math.round(saved/income*100)}%</b></div></div>
+  <div class="box chart" onclick="this.classList.toggle('open')"><h3>🥧 לאן הולכת ההכנסה</h3><div id="b27pie"></div></div>
+  <div class="box"><h3>📊 הכנסות מול הוצאות והפקדות</h3><div style="display:flex;gap:3px;align-items:flex-end;height:110px;direction:rtl">${r.inc.map((v,n)=>`<div style="flex:1;text-align:center;font-size:.6rem"><div style="display:flex;gap:2px;align-items:flex-end;height:90px"><i style="flex:1;height:${v/top*90}px;background:var(--main);border-radius:4px"></i><i style="flex:1;height:${out[n]/top*90}px;background:#e9b949;border-radius:4px"></i></div>${M27[n]}</div>`).join('')}</div><small>ירוק: הכנסות, זהב: הוצאות והפקדות</small></div>
+  <div class="box"><h3>📈 פנוי מצטבר</h3><svg viewBox="0 0 340 80" style="width:100%;direction:ltr"><polyline points="${line}" fill="none" stroke="#e9b949" stroke-width="3" stroke-linejoin="round"/></svg><small>עד ${nis(Math.round(cu[11]))} בסוף השנה</small></div>
+  <div class="box"><h3>📋 סיכום שנתי</h3><table class="t27"><tr><th></th><th>שנתי</th><th>חודשי</th><th>% מהכנסה</th></tr>${[['💰 הכנסות',r.inc],...groups].map(([l,x])=>`<tr><td>${l}</td><td>${f(sum(x))}</td><td>${f(sum(x)/12)}</td><td>${Math.round(sum(x)/income*100)}%</td></tr>`).join('')}</table></div>
+  <div class="box"><h3>🎯 תקציב מול בפועל (${$('title').textContent})</h3><small>בפועל בחודש המוצג מול ממוצע חודשי בתקציב. מ-2027 ההשוואה תהיה לפי החודש עצמו.</small>${cmp('הכנסות',now.inc,plan.inc,1)}${cmp('הוצאות',now.exp,plan.exp,-1)}${cmp('הפקדות לחיסכון',now.sav,plan.sav,1)}</div>
+  <div class="box"><h3>🐷 החסכונות שלנו</h3>${sv.filter(x=>x.c).map(({s,c})=>{const t=tg.find(([k])=>s.name.includes(k)&&(k!='גמל להשקעה'||!/חירום|רכב|חופשה/.test(s.name)));const pct=t?Math.min(100,Math.round(c.r.bal/t[1]*100)):0;return `<div class="row"><div>${esc(s.name)}${t?`<div class="bar"><i style="width:${pct}%"></i></div><small>יעד סוף 2027: ${nis(Math.round(t[1]))}</small>`:''}</div><b class="amt">${nis(c.r.bal)}</b></div>`}).join('')||'<p>אין עדיין יתרות.</p>'}
+  ${missing.length?`<small>עוד לא קיימים בטאב חסכונות: ${missing.join(', ')}</small>`:''}</div>
+  <div class="private"><details><summary>⚙️ הנחות התקציב</summary><p><button onclick="sync27()">🔄 עדכן הנחות לפי הנתונים בפועל</button></p>${L27.map(([t,fs])=>`<h4>${t}</h4>`+fs.map(([k,l,pc])=>`<div class="row"><div>${l}</div><input type="number" step="any" inputmode="decimal" style="width:100px" value="${pc?Math.round(a[k]*1000)/10:a[k]}" onchange="set27('${k}',${pc?'this.value/100':'this.value'})"></div>`).join('')).join('')}</details></div>
+  <div class="box" style="overflow-x:auto"><h3>🗓️ פירוט חודשי</h3><table class="t27"><tr><th></th>${M27.map(m=>`<th>${m}</th>`).join('')}<th>שנתי</th></tr>${rows.map(([l,x,c])=>`<tr class="${c||''}"><td>${l}</td>${x.map(v=>`<td>${f(v)}</td>`).join('')}<td><b>${/יתרת/.test(l)?'':f(sum(x))}</b></td></tr>`).join('')}</table></div>
+  <small>RSU הוא הון ולא נכנס לתזרים, ומס יחול רק במשיכה. הקרנות בתקציב ללא תשואה.</small>`;
+  pie('b27pie',groups.map(([l,x])=>[l,Math.max(0,sum(x))]));
 }
 function show(v){
   $('b27').hidden=true;
